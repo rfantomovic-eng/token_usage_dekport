@@ -49,6 +49,10 @@ dsh plugin --profile web add dsh-token-usage-dekport
 ```bash
 # локальная копия
 dsh plugin --profile web add file:/path/to/token-usage-dekport
+# tarball с GitHub
+dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.1.0.tgz
+# git-ссылка
+dsh plugin --profile web add https://github.com/rfantomovic-eng/token_usage_dekport
 # tarball из dist/
 dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.1.0.tgz
 ```
