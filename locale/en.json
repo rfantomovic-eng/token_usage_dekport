@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Token Usage Dekport",
+    "description": "A bottom-right widget: when DeepSeek is cheaper (peak ×2 and 50% off, Moscow time), model prices in USD and RUB, the next cheap window. Above the composer and in the chat it warns when a task will spend many tokens and, on a button, schedules the launch for the cheap window via DSH's native scheduler. Official DeepSeek API only; prices are a snapshot of the official page as of 2026-12-21."
+  }
+}

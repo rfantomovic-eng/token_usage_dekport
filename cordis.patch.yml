@@ -1,0 +1,14 @@
+# Слой плагина Token Usage Dekport.
+#
+# usdRub — запасной курс доллара к рублю, если курс ЦБ недоступен.
+# warnTokens / warnUsd — порог, с которого задача считается тяжёлой и
+# плагин предлагает отложить её до дешёвого окна.
+- insert:
+    - id: token-usage-dekport
+      name: dsh-token-usage-dekport
+      config:
+        usdRub: 80
+        warnTokens: 40000
+        warnUsd: 0.05
+        expectedOutputTokens: 8000
+        fetchRate: true

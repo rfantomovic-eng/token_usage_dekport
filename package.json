@@ -1,0 +1,56 @@
+{
+  "name": "dsh-token-usage-dekport",
+  "version": "0.1.0",
+  "description": "Token Usage Dekport — виджет внизу справа: когда DeepSeek дешевле, цены моделей и напоминание отложить тяжёлую задачу до дешёвого окна.",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.mjs",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+  },
+  "scripts": {
+    "test": "node test/run-all.mjs"
+  },
+  "author": "Dekport",
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://dekport.ru",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "dekport",
+    "tokens",
+    "pricing",
+    "off-peak"
+  ]
+}

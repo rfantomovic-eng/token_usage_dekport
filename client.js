@@ -1,0 +1,1172 @@
+/**
+ * Token Usage Dekport — клиентская часть.
+ *
+ * 1) Плавающий виджет в правом нижнем углу: тарифное окно DeepSeek,
+ *    обратный отсчёт, суточная шкала и цены.
+ * 2) Над полем ввода: оценка тяжёлого черновика и кнопка «Запустить в …».
+ * 3) В чате после ответа: квитанция о расходе хода и напоминание о
+ *    дешёвом окне.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-token-usage-dekport',
+  factory(require) {
+    const React = require('react');
+    const { useCallback, useEffect, useMemo, useRef, useState } = React;
+    const h = React.createElement;
+
+    const NS = 'token-usage-dekport';
+    const API = '/token-usage-dekport/api';
+    const SETTINGS_KEY = 'dsh-token-usage-dekport.settings';
+    const SETTINGS_EVENT = 'dsh-token-usage-dekport:settings';
+
+    /* ------------------------------------------------------------------ */
+    /* Тексты                                                              */
+    /* ------------------------------------------------------------------ */
+
+    const RU = {
+      title: 'Token Usage Dekport',
+      peak: 'пик ×2',
+      offPeak: 'скидка −50%',
+      peakLong: 'Сейчас пик: цена выше в 2 раза',
+      offPeakLong: 'Сейчас дешёвое окно: цена ниже в 2 раза',
+      untilSwitch: 'до смены тарифа',
+      switchAt: 'сменится в {time}',
+      cheapFrom: 'Дешевле с {time}',
+      cheapNow: 'Сейчас дешевле всего',
+      cheapHint: 'Самое длинное дешёвое окно — будни с 13:00 до 04:00 (МСК), все выходные и праздники КНР.',
+      weekdaysPeak: 'Пик по Москве: пн–пт 04:00–07:00 и 09:00–13:00',
+      prices: 'Цены за 1M токенов — скидка / пик',
+      cache: 'кэш',
+      input: 'вход',
+      output: 'выход',
+      rate: 'Курс ЦБ: 1 $ = {rate} ₽',
+      rateFallback: 'запасной курс',
+      asOf: 'прайс DeepSeek на {date}',
+      settings: 'Настройки',
+      warnTokens: 'Порог, токенов',
+      warnUsd: 'Порог, $',
+      expectedOutput: 'Ожидаемый ответ, токенов',
+      receipts: 'Квитанции в чате',
+      close: 'Закрыть',
+      collapse: 'Свернуть',
+      expand: 'Развернуть',
+      openWidget: 'Token Usage Dekport — тарифы и время',
+      localTime: 'время: {zone}',
+      noticeTitle: 'Задача израсходует много токенов',
+      noticeLine: '≈ {tokens} токенов: контекст {context} + черновик {draft} + ответ ≈ {output}',
+      noticeNow: 'Сейчас: {mode} — ≈ {usd} (≈ {rub})',
+      noticeOffPeak: 'В {time} дешевле в 2 раза: ≈ {usd} (≈ {rub}), экономия ≈ {save}',
+      noticeBestNow: 'Сейчас дешёвое окно — это лучшая цена',
+      scheduleAt: 'Запустить в {time}',
+      sendNow: 'Отправить сейчас',
+      hide: 'Скрыть',
+      scheduled: 'Отложено на {time}: сообщение придёт в этот чат',
+      scheduling: 'Планирую…',
+      planFailed: 'Не удалось запланировать: {error}',
+      receiptTitle: 'Расход хода',
+      receiptTurn: 'Ход {turn}',
+      receiptTokens: '{tokens} токенов',
+      receiptCost: '≈ {usd} (≈ {rub})',
+      receiptUnpriced: 'часть запросов — вне прайса DeepSeek',
+      receiptPeak: 'пик ×2',
+      receiptOffPeak: 'скидка −50%',
+      receiptMixed: 'смешанный тариф',
+      receiptBreakdown: 'вход {input} · кэш {cache} · выход {output}',
+      receiptNext: 'Сейчас пик — следующее дешёвое окно в {time}',
+      receiptCheap: 'Сейчас дешёвое окно до {time}',
+      draftTitle: 'Черновик в поле ввода',
+      errorLoad: 'Не удалось загрузить данные плагина',
+      retry: 'Повторить',
+      noPrice: 'Модель не из прайса DeepSeek',
+      perHour: 'ч',
+      perMin: 'мин',
+      perSec: 'с',
+    };
+
+    const EN = {
+      title: 'Token Usage Dekport',
+      peak: 'peak ×2',
+      offPeak: '50% off',
+      peakLong: 'Peak time now: price is 2× higher',
+      offPeakLong: 'Off-peak now: price is 2× lower',
+      untilSwitch: 'until the tariff changes',
+      switchAt: 'changes at {time}',
+      cheapFrom: 'Cheaper from {time}',
+      cheapNow: 'Cheapest right now',
+      cheapHint: 'Longest cheap window — weekdays 13:00–04:00 (Moscow), all weekends and Chinese holidays.',
+      weekdaysPeak: 'Peak in Moscow: Mon–Fri 04:00–07:00 and 09:00–13:00',
+      prices: 'Prices per 1M tokens — off-peak / peak',
+      cache: 'cache',
+      input: 'input',
+      output: 'output',
+      rate: 'CBR rate: 1 $ = {rate} ₽',
+      rateFallback: 'fallback rate',
+      asOf: 'DeepSeek prices as of {date}',
+      settings: 'Settings',
+      warnTokens: 'Threshold, tokens',
+      warnUsd: 'Threshold, $',
+      expectedOutput: 'Expected answer, tokens',
+      receipts: 'Receipts in chat',
+      close: 'Close',
+      collapse: 'Collapse',
+      expand: 'Expand',
+      openWidget: 'Token Usage Dekport — prices and time',
+      localTime: 'time: {zone}',
+      noticeTitle: 'This task will spend many tokens',
+      noticeLine: '≈ {tokens} tokens: context {context} + draft {draft} + answer ≈ {output}',
+      noticeNow: 'Now: {mode} — ≈ {usd} (≈ {rub})',
+      noticeOffPeak: 'At {time} it is 2× cheaper: ≈ {usd} (≈ {rub}), saving ≈ {save}',
+      noticeBestNow: 'Off-peak now — this is the best price',
+      scheduleAt: 'Run at {time}',
+      sendNow: 'Send now',
+      hide: 'Hide',
+      scheduled: 'Scheduled for {time}: the message will arrive in this chat',
+      scheduling: 'Scheduling…',
+      planFailed: 'Could not schedule: {error}',
+      receiptTitle: 'Turn spend',
+      receiptTurn: 'Turn {turn}',
+      receiptTokens: '{tokens} tokens',
+      receiptCost: '≈ {usd} (≈ {rub})',
+      receiptUnpriced: 'some requests are outside the DeepSeek price list',
+      receiptPeak: 'peak ×2',
+      receiptOffPeak: '50% off',
+      receiptMixed: 'mixed tariff',
+      receiptBreakdown: 'input {input} · cache {cache} · output {output}',
+      receiptNext: 'Peak now — next cheap window at {time}',
+      receiptCheap: 'Off-peak now until {time}',
+      draftTitle: 'Draft in the composer',
+      errorLoad: 'Could not load plugin data',
+      retry: 'Retry',
+      noPrice: 'Model is not in the DeepSeek price list',
+      perHour: 'h',
+      perMin: 'min',
+      perSec: 's',
+    };
+
+    /* ------------------------------------------------------------------ */
+    /* Утилиты                                                             */
+    /* ------------------------------------------------------------------ */
+
+    function currentLang(services) {
+      try {
+        const snapshot = services.locale?.getSnapshot?.() ?? services.locale?.getLocale?.();
+        const id = snapshot?.active ?? snapshot?.locale ?? snapshot?.current;
+        return String(id || 'ru');
+      } catch {
+        return 'ru';
+      }
+    }
+
+    function translate(services, key, vars) {
+      const lang = currentLang(services);
+      const dict = lang.toLowerCase().startsWith('ru') ? RU : EN;
+      let text = dict[key];
+      if (typeof text !== 'string') text = EN[key] ?? RU[key] ?? key;
+      if (vars) {
+        text = text.replace(/\{(\w+)\}/g, (match, name) => (vars[name] === undefined ? match : String(vars[name])));
+      }
+      return text;
+    }
+
+    function useTranslate(services) {
+      const [revision, setRevision] = useState(0);
+      useEffect(() => {
+        const locale = services.locale;
+        if (!locale || typeof locale.subscribe !== 'function') return undefined;
+        return locale.subscribe(() => setRevision((value) => value + 1));
+      }, [services.locale]);
+      return useCallback((key, vars) => translate(services, key, vars), [services, revision]);
+    }
+
+    function safeGet(ctx, key) {
+      try {
+        return ctx.get ? ctx.get(key) : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+
+    function readSettings() {
+      try {
+        const raw = window.localStorage.getItem(SETTINGS_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function writeSettings(patch) {
+      try {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...patch }));
+        window.dispatchEvent(new CustomEvent(SETTINGS_EVENT));
+      } catch {
+        // приватный режим — настройки не сохранятся
+      }
+    }
+
+    function useSettings() {
+      const [settings, setSettings] = useState(readSettings);
+      useEffect(() => {
+        const onChange = () => setSettings(readSettings());
+        window.addEventListener(SETTINGS_EVENT, onChange);
+        return () => window.removeEventListener(SETTINGS_EVENT, onChange);
+      }, []);
+      return settings;
+    }
+
+    function useNow(interval = 1000) {
+      const [now, setNow] = useState(() => Date.now());
+      useEffect(() => {
+        const id = setInterval(() => setNow(Date.now()), interval);
+        return () => clearInterval(id);
+      }, [interval]);
+      return now;
+    }
+
+    function formatTokens(value) {
+      const number = Number(value) || 0;
+      if (number >= 1_000_000) return `${(number / 1_000_000).toFixed(number >= 10_000_000 ? 0 : 1)}M`;
+      if (number >= 1000) return `${(number / 1000).toFixed(number >= 100_000 ? 0 : 1)}k`;
+      return String(Math.round(number));
+    }
+
+    function formatUsd(value) {
+      const number = Number(value) || 0;
+      if (number === 0) return '$0';
+      if (number < 0.01) return `$${number.toFixed(5)}`;
+      if (number < 1) return `$${number.toFixed(4)}`;
+      return `$${number.toFixed(2)}`;
+    }
+
+    function formatRate(value) {
+      return Number(value).toFixed(2).replace(/\.00$/, '');
+    }
+
+    function formatRub(value) {
+      const number = Number(value) || 0;
+      if (number < 1) return `${number.toFixed(2)} ₽`;
+      if (number < 100) return `${number.toFixed(1)} ₽`;
+      return `${number.toFixed(0)} ₽`;
+    }
+
+    function formatDuration(ms) {
+      const total = Math.max(0, Math.round(ms / 1000));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const seconds = total % 60;
+      if (hours > 0) return `${hours} ч ${minutes} мин`;
+      if (minutes > 0) return `${minutes} мин`;
+      return `${seconds} с`;
+    }
+
+    function clockOf(timestamp) {
+      try {
+        return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp));
+      } catch {
+        return new Date(timestamp).toTimeString().slice(0, 5);
+      }
+    }
+
+    function dateOf(timestamp) {
+      try {
+        return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date(timestamp));
+      } catch {
+        return new Date(timestamp).toISOString().slice(0, 10);
+      }
+    }
+
+    function timeZoneName() {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      } catch {
+        return 'UTC';
+      }
+    }
+
+    function peakAt(ranges, timestamp) {
+      for (const range of ranges ?? []) {
+        if (timestamp >= range.from && timestamp < range.to) return range;
+      }
+      return null;
+    }
+
+    function nextSwitchOf(ranges, now) {
+      const inside = peakAt(ranges, now);
+      if (inside) return { at: inside.to, to: 'offPeak' };
+      let best = null;
+      for (const range of ranges ?? []) {
+        if (range.from > now && (!best || range.from < best.at)) best = { at: range.from, to: 'peak' };
+      }
+      return best;
+    }
+
+    function nextOffPeakOf(ranges, now) {
+      const inside = peakAt(ranges, now);
+      return inside ? inside.to : now;
+    }
+
+    function pickModel(catalog, modelId) {
+      const models = catalog?.pricing?.models ?? [];
+      if (models.length === 0) return null;
+      const wanted = String(modelId ?? '');
+      return (
+        models.find((model) => model.id === wanted) ??
+        models.find((model) => (model.aliases ?? []).includes(wanted)) ??
+        models.find((model) => model.id === 'deepseek-flash') ??
+        models[0]
+      );
+    }
+
+    function estimateFor({ draft, contextTokens, outputTokens, model, isPeakNow }) {
+      const chars = [...String(draft ?? '')].length;
+      const draftTokens = Math.ceil(chars / 3.2);
+      const context = Math.max(0, Math.round(Number(contextTokens) || 0));
+      const output = Math.max(0, Math.round(Number(outputTokens) || 0));
+      if (!model) return null;
+      const promptPeak = (context * model.peak.cacheRead + draftTokens * model.peak.cacheMiss) / 1_000_000;
+      const outputPeak = (output * model.peak.output) / 1_000_000;
+      const peakUsd = promptPeak + outputPeak;
+      const offPeakUsd = peakUsd / 2;
+      const promptPeakMax = ((context + draftTokens) * model.peak.cacheMiss) / 1_000_000;
+      const peakUsdMax = promptPeakMax + outputPeak;
+      return {
+        draftTokens,
+        contextTokens: context,
+        outputTokens: output,
+        totalTokens: context + draftTokens + output,
+        peakUsd,
+        offPeakUsd,
+        peakUsdMax,
+        offPeakUsdMax: peakUsdMax / 2,
+        currentUsd: isPeakNow ? peakUsd : offPeakUsd,
+        saveUsd: isPeakNow ? peakUsd - offPeakUsd : 0,
+      };
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Каталог и данные сессии                                             */
+    /* ------------------------------------------------------------------ */
+
+    let catalogMemo = { at: 0, data: null, promise: null };
+
+    function fetchCatalog(force = false) {
+      if (!force && catalogMemo.data && Date.now() - catalogMemo.at < 60000) {
+        return Promise.resolve(catalogMemo.data);
+      }
+      if (!catalogMemo.promise) {
+        catalogMemo.promise = fetch(`${API}/catalog`, { headers: { accept: 'application/json' } })
+          .then(async (response) => {
+            const payload = await response.json();
+            if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+            catalogMemo = { at: Date.now(), data: payload, promise: null };
+            return payload;
+          })
+          .catch((error) => {
+            catalogMemo.promise = null;
+            throw error;
+          });
+      }
+      return catalogMemo.promise;
+    }
+
+    function useCatalog() {
+      const [state, setState] = useState({ data: catalogMemo.data, error: null });
+      useEffect(() => {
+        let alive = true;
+        const load = (force) =>
+          fetchCatalog(force)
+            .then((data) => alive && setState({ data, error: null }))
+            .catch((error) => alive && setState((previous) => ({ ...previous, error: error.message })));
+        load(false);
+        const id = setInterval(() => load(true), 60000);
+        return () => {
+          alive = false;
+          clearInterval(id);
+        };
+      }, []);
+      return state;
+    }
+
+    function useSessionState(sessionId) {
+      const [state, setState] = useState(null);
+      useEffect(() => {
+        if (!sessionId) return undefined;
+        let alive = true;
+        const load = () =>
+          fetch(`${API}/state?sessionId=${encodeURIComponent(sessionId)}`, { headers: { accept: 'application/json' } })
+            .then((response) => response.json())
+            .then((payload) => {
+              if (alive && payload.ok) setState(payload);
+            })
+            .catch(() => {});
+        load();
+        const id = setInterval(load, 20000);
+        return () => {
+          alive = false;
+          clearInterval(id);
+        };
+      }, [sessionId]);
+      return state;
+    }
+
+    function useTurnState(sessionId, turnNumber) {
+      const [state, setState] = useState(null);
+      useEffect(() => {
+        if (!sessionId || turnNumber === undefined) return undefined;
+        let alive = true;
+        fetch(`${API}/turn?sessionId=${encodeURIComponent(sessionId)}&turn=${encodeURIComponent(turnNumber)}`, {
+          headers: { accept: 'application/json' },
+        })
+          .then((response) => response.json())
+          .then((payload) => {
+            if (alive) setState(payload);
+          })
+          .catch(() => {});
+        return () => {
+          alive = false;
+        };
+      }, [sessionId, turnNumber]);
+      return state;
+    }
+
+    async function schedulePrompt({ sessionId, prompt, at }) {
+      const response = await fetch(`${API}/schedule`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sessionId, prompt, at: new Date(at).toISOString() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      return payload;
+    }
+
+    function settingsWithDefaults(settings, catalog) {
+      const defaults = catalog?.defaults ?? {};
+      return {
+        warnTokens: Number.isFinite(settings.warnTokens) ? settings.warnTokens : defaults.warnTokens ?? 40000,
+        warnUsd: Number.isFinite(settings.warnUsd) ? settings.warnUsd : defaults.warnUsd ?? 0.05,
+        expectedOutputTokens: Number.isFinite(settings.expectedOutputTokens)
+          ? settings.expectedOutputTokens
+          : defaults.expectedOutputTokens ?? 8000,
+        receipts: settings.receipts !== false,
+      };
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Значок                                                              */
+    /* ------------------------------------------------------------------ */
+
+    function ClockGlyph({ size = 16 }) {
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true, style: { display: 'block' } },
+        h(
+          'defs',
+          null,
+          h(
+            'linearGradient',
+            { id: 'tud-g', x1: '7', y1: '29', x2: '29', y2: '7', gradientUnits: 'userSpaceOnUse' },
+            h('stop', { stopColor: '#4C7DF0' }),
+            h('stop', { offset: '1', stopColor: '#22A46A' }),
+          ),
+        ),
+        h('circle', { cx: '18', cy: '18', r: '11.5', stroke: 'url(#tud-g)', strokeWidth: '2.6' }),
+        h('path', { d: 'M18 18V10.6', stroke: '#F0A93B', strokeWidth: '2.4', strokeLinecap: 'round' }),
+        h('path', { d: 'M18 18l5.1 3.2', stroke: 'url(#tud-g)', strokeWidth: '2.4', strokeLinecap: 'round' }),
+        h('circle', { cx: '18', cy: '18', r: '2.2', fill: 'url(#tud-g)' }),
+      );
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Тяжёлый черновик: оценка и кнопка «Запустить в …»                    */
+    /* ------------------------------------------------------------------ */
+
+    function HeavyDraftNotice({ t, variant, draft, sessionId, model, catalog, settings, contextTokens, inputActions, now }) {
+      const ranges = catalog.peakRanges ?? [];
+      const isPeakNow = Boolean(peakAt(ranges, now));
+      const nextOffPeak = nextOffPeakOf(ranges, now);
+      const estimate = estimateFor({
+        draft,
+        contextTokens,
+        outputTokens: settings.expectedOutputTokens,
+        model,
+        isPeakNow,
+      });
+      const [busy, setBusy] = useState(false);
+      const [scheduledAt, setScheduledAt] = useState(null);
+      const [error, setError] = useState(null);
+      const [hidden, setHidden] = useState(false);
+
+      useEffect(() => {
+        setScheduledAt(null);
+        setError(null);
+        setHidden(false);
+      }, [draft]);
+
+      if (!estimate || hidden) return null;
+      const rate = catalog.usdRub?.rate ?? 80;
+      const canSchedule = isPeakNow && nextOffPeak > now + 5000 && Boolean(sessionId) && Boolean(inputActions);
+
+      const schedule = async () => {
+        if (!inputActions) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const payload = await schedulePrompt({ sessionId, prompt: draft, at: nextOffPeak });
+          const at = Date.parse(payload.scheduledAt ?? '') || nextOffPeak;
+          setScheduledAt(at);
+          if (typeof inputActions.setDraft === 'function') inputActions.setDraft('');
+        } catch (failure) {
+          setError(failure.message || String(failure));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      return h(
+        'div',
+        { className: 'tud-notice', 'data-variant': variant, 'data-mode': isPeakNow ? 'peak' : 'offPeak' },
+        h(
+          'div',
+          { className: 'tud-notice-head' },
+          h(ClockGlyph, { size: 16 }),
+          h('strong', null, t('noticeTitle')),
+          h('span', { className: 'tud-mode' }, isPeakNow ? t('peak') : t('offPeak')),
+          variant === 'dock'
+            ? h(
+                'button',
+                { type: 'button', className: 'tud-x', title: t('hide'), onClick: () => setHidden(true) },
+                '✕',
+              )
+            : null,
+        ),
+        h(
+          'div',
+          { className: 'tud-notice-line' },
+          t('noticeLine', {
+            tokens: formatTokens(estimate.totalTokens),
+            context: formatTokens(estimate.contextTokens),
+            draft: formatTokens(estimate.draftTokens),
+            output: formatTokens(estimate.outputTokens),
+          }),
+        ),
+        scheduledAt
+          ? h('div', { className: 'tud-ok' }, t('scheduled', { time: clockOf(scheduledAt) }))
+          : h(
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { className: 'tud-notice-line' },
+                isPeakNow
+                  ? t('noticeNow', {
+                      mode: t('peak'),
+                      usd: formatUsd(estimate.peakUsd),
+                      rub: formatRub(estimate.peakUsd * rate),
+                    })
+                  : t('noticeNow', {
+                      mode: t('offPeak'),
+                      usd: formatUsd(estimate.offPeakUsd),
+                      rub: formatRub(estimate.offPeakUsd * rate),
+                    }),
+              ),
+              h(
+                'div',
+                { className: 'tud-notice-line tud-strong' },
+                isPeakNow
+                  ? t('noticeOffPeak', {
+                      time: clockOf(nextOffPeak),
+                      usd: formatUsd(estimate.offPeakUsd),
+                      rub: formatRub(estimate.offPeakUsd * rate),
+                      save: formatUsd(estimate.saveUsd),
+                    })
+                  : t('noticeBestNow'),
+              ),
+              error ? h('div', { className: 'tud-err' }, t('planFailed', { error })) : null,
+              h(
+                'div',
+                { className: 'tud-notice-actions' },
+                canSchedule
+                  ? h(
+                      'button',
+                      { type: 'button', className: 'tud-btn tud-btn-primary', disabled: busy, onClick: schedule },
+                      busy ? t('scheduling') : t('scheduleAt', { time: clockOf(nextOffPeak) }),
+                    )
+                  : null,
+                inputActions
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'tud-btn',
+                        onClick: () => {
+                          if (typeof inputActions.submit === 'function') inputActions.submit();
+                        },
+                      },
+                      t('sendNow'),
+                    )
+                  : null,
+              ),
+            ),
+      );
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Плавающий виджет                                                    */
+    /* ------------------------------------------------------------------ */
+
+    function TokenWidget({ services }) {
+      const t = useTranslate(services);
+      const catalogState = useCatalog();
+      const settings = useSettings();
+      const now = useNow(1000);
+      const [open, setOpen] = useState(() => {
+        try {
+          return window.localStorage.getItem('dsh-token-usage-dekport.open') === '1';
+        } catch {
+          return false;
+        }
+      });
+      const [showSettings, setShowSettings] = useState(false);
+      const rootRef = useRef(null);
+
+      useEffect(() => {
+        try {
+          window.localStorage.setItem('dsh-token-usage-dekport.open', open ? '1' : '0');
+        } catch {
+          // не сохранилось — не критично
+        }
+      }, [open]);
+
+      const catalog = catalogState.data;
+      const ranges = catalog?.peakRanges ?? [];
+      const isPeakNow = Boolean(peakAt(ranges, now));
+      const boundary = nextSwitchOf(ranges, now);
+      const nextOffPeak = nextOffPeakOf(ranges, now);
+      const rate = catalog?.usdRub?.rate ?? 80;
+
+      const cells = useMemo(() => {
+        const dayStart = new Date();
+        dayStart.setHours(0, 0, 0, 0);
+        const start = dayStart.getTime();
+        const list = [];
+        for (let index = 0; index < 48; index += 1) {
+          const from = start + index * 30 * 60000;
+          const mid = from + 15 * 60000;
+          list.push({ from, peak: Boolean(peakAt(ranges, mid)), now: now >= from && now < from + 30 * 60000, past: now >= from + 30 * 60000 });
+        }
+        return list;
+      }, [ranges, now]);
+
+      const pill = h(
+        'button',
+        {
+          type: 'button',
+          className: 'tud-pill',
+          'data-mode': isPeakNow ? 'peak' : 'offPeak',
+          title: t('openWidget'),
+          'aria-expanded': open,
+          onClick: () => setOpen((value) => !value),
+        },
+        h('span', { className: 'tud-dot', 'aria-hidden': true }),
+        h(ClockGlyph, { size: 15 }),
+        h('span', { className: 'tud-pill-label' }, isPeakNow ? t('peak') : t('offPeak')),
+        boundary ? h('span', { className: 'tud-pill-time' }, formatDuration(boundary.at - now)) : null,
+      );
+
+      const settingsForm = showSettings
+        ? h(
+            'div',
+            { className: 'tud-settings' },
+            h(
+              'label',
+              null,
+              h('span', null, t('warnTokens')),
+              h('input', {
+                type: 'number',
+                value: settings.warnTokens ?? catalog?.defaults?.warnTokens ?? 40000,
+                min: 1,
+                onChange: (event) => writeSettings({ warnTokens: Math.max(1, Number(event.target.value) || 1) }),
+              }),
+            ),
+            h(
+              'label',
+              null,
+              h('span', null, t('warnUsd')),
+              h('input', {
+                type: 'number',
+                step: '0.001',
+                value: settings.warnUsd ?? catalog?.defaults?.warnUsd ?? 0.05,
+                min: 0.0001,
+                onChange: (event) => writeSettings({ warnUsd: Math.max(0.0001, Number(event.target.value) || 0.0001) }),
+              }),
+            ),
+            h(
+              'label',
+              null,
+              h('span', null, t('expectedOutput')),
+              h('input', {
+                type: 'number',
+                value: settings.expectedOutputTokens ?? catalog?.defaults?.expectedOutputTokens ?? 8000,
+                min: 100,
+                onChange: (event) => writeSettings({ expectedOutputTokens: Math.max(100, Number(event.target.value) || 100) }),
+              }),
+            ),
+            h(
+              'label',
+              { className: 'tud-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: settings.receipts !== false,
+                onChange: (event) => writeSettings({ receipts: event.target.checked }),
+              }),
+              h('span', null, t('receipts')),
+            ),
+          )
+        : null;
+
+      const panel = open
+        ? h(
+            'div',
+            { className: 'tud-panel', role: 'dialog', 'aria-label': t('title') },
+            h(
+              'header',
+              { className: 'tud-head' },
+              h(ClockGlyph, { size: 20 }),
+              h('div', { className: 'tud-head-text' }, h('strong', null, t('title')), h('span', null, t('localTime', { zone: timeZoneName() }))),
+              h(
+                'button',
+                { type: 'button', className: 'tud-x', title: t('collapse'), onClick: () => setOpen(false) },
+                '✕',
+              ),
+            ),
+            catalogState.error && !catalog
+              ? h('div', { className: 'tud-err' }, `${t('errorLoad')}: ${catalogState.error}`)
+              : !catalog
+                ? h('div', { className: 'tud-muted' }, '…')
+                : h(
+                    React.Fragment,
+                    null,
+                    h(
+                      'div',
+                      { className: 'tud-status', 'data-mode': isPeakNow ? 'peak' : 'offPeak' },
+                      h('span', { className: 'tud-badge' }, isPeakNow ? t('peak') : t('offPeak')),
+                      h(
+                        'span',
+                        { className: 'tud-status-text' },
+                        isPeakNow ? t('peakLong') : t('offPeakLong'),
+                        boundary ? ` · ${t('untilSwitch')}: ${formatDuration(boundary.at - now)} (${t('switchAt', { time: clockOf(boundary.at) })})` : '',
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { className: 'tud-strip', 'aria-hidden': true },
+                      cells.map((cell, index) =>
+                        h('span', {
+                          key: index,
+                          className: 'tud-cell',
+                          'data-peak': cell.peak ? '1' : '0',
+                          'data-now': cell.now ? '1' : '0',
+                          'data-past': cell.past ? '1' : '0',
+                        }),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { className: 'tud-hours', 'aria-hidden': true },
+                      ['00', '06', '12', '18', '24'].map((label) => h('span', { key: label }, label)),
+                    ),
+                    h(
+                      'div',
+                      { className: 'tud-next' },
+                      isPeakNow
+                        ? h('div', null, t('cheapFrom', { time: clockOf(nextOffPeak) }))
+                        : h('div', null, t('cheapNow')),
+                      boundary
+                        ? h(
+                            'div',
+                            { className: 'tud-muted' },
+                            isPeakNow
+                              ? `${t('untilSwitch')}: ${formatDuration(boundary.at - now)}`
+                              : `${t('switchAt', { time: clockOf(boundary.at) })} · ${formatDuration(boundary.at - now)}`,
+                          )
+                        : null,
+                      h('div', { className: 'tud-hint' }, t('cheapHint')),
+                      h('div', { className: 'tud-hint tud-hint-soft' }, t('weekdaysPeak')),
+                    ),
+                    h(
+                      'div',
+                      { className: 'tud-prices' },
+                      h('div', { className: 'tud-section-title' }, t('prices')),
+                      h(
+                        'table',
+                        { className: 'tud-table' },
+                        h(
+                          'thead',
+                          null,
+                          h(
+                            'tr',
+                            null,
+                            h('th', null, ''),
+                            h('th', null, t('cache')),
+                            h('th', null, t('input')),
+                            h('th', null, t('output')),
+                          ),
+                        ),
+                        h(
+                          'tbody',
+                          null,
+                          catalog.pricing.models.map((model) =>
+                            h(
+                              'tr',
+                              { key: model.id },
+                              h('td', { className: 'tud-model' }, model.title),
+                              ['cacheRead', 'cacheMiss', 'output'].map((key) =>
+                                h(
+                                  'td',
+                                  { key },
+                                  h('span', { className: 'tud-usd' }, `${formatUsd(model.offPeak[key])} / ${formatUsd(model.peak[key])}`),
+                                  h('span', { className: 'tud-rub' }, `${formatRub(model.offPeak[key] * rate)} / ${formatRub(model.peak[key] * rate)}`),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { className: 'tud-foot' },
+                      h('span', { className: 'tud-muted' }, t('asOf', { date: catalog.priceAsOf })),
+                      h('span', { className: 'tud-muted' }, t('rate', { rate: formatRate(rate) })),
+                      h(
+                        'span',
+                        { className: 'tud-muted' },
+                        catalog.usdRub?.source === 'cbr' ? '' : `(${t('rateFallback')})`,
+                      ),
+                    ),
+                    settingsForm,
+                    h(
+                      'div',
+                      { className: 'tud-foot-actions' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'tud-btn tud-btn-ghost',
+                          onClick: () => setShowSettings((value) => !value),
+                        },
+                        t('settings'),
+                      ),
+                    ),
+                  ),
+          )
+        : null;
+
+      return h('div', { className: 'tud-root', ref: rootRef }, panel, pill);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Над полем ввода: предупреждение о тяжёлом черновике                  */
+    /* ------------------------------------------------------------------ */
+
+    function ComposerEntry({ services, slotProps }) {
+      const t = useTranslate(services);
+      const catalogState = useCatalog();
+      const settingsRaw = useSettings();
+      const props = slotProps ?? {};
+      const useInput = props.useInput;
+      const useProjection = props.useProjection;
+      const inputState = typeof useInput === 'function' ? useInput() : props.input;
+      const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
+      const sessionId = props.sessionId;
+      const session = useSessionState(sessionId);
+      const now = useNow(5000);
+
+      const catalog = catalogState.data;
+      const draft = inputState?.draft ?? '';
+      if (!catalog || !sessionId || !draft.trim()) return null;
+
+      const settings = settingsWithDefaults(settingsRaw, catalog);
+      const ranges = catalog.peakRanges ?? [];
+      const isPeakNow = Boolean(peakAt(ranges, now));
+      const model = pickModel(catalog, session?.model);
+      const contextTokens = pressure?.projectedTokens ?? pressure?.pressureTokens ?? session?.context?.projectedTokens ?? session?.context?.pressureTokens ?? 0;
+      const estimate = estimateFor({
+        draft,
+        contextTokens,
+        outputTokens: settings.expectedOutputTokens,
+        model,
+        isPeakNow,
+      });
+      if (!estimate) return null;
+      const heavy = estimate.totalTokens >= settings.warnTokens || estimate.currentUsd >= settings.warnUsd;
+      if (!heavy) return null;
+
+      return h(HeavyDraftNotice, {
+        t,
+        variant: 'dock',
+        draft,
+        sessionId,
+        model,
+        catalog,
+        settings,
+        contextTokens,
+        inputActions: props.inputActions,
+        now,
+      });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Квитанция хода в чате                                               */
+    /* ------------------------------------------------------------------ */
+
+    const latestTurnBySession = new Map();
+
+    function TurnTailEntry({ services, slotProps }) {
+      const t = useTranslate(services);
+      const catalogState = useCatalog();
+      const settingsRaw = useSettings();
+      const props = slotProps ?? {};
+      const sessionId = props.sessionId;
+      const turnNumber = props.turn?.turn;
+      const session = useSessionState(sessionId);
+      const turnState = useTurnState(sessionId, turnNumber);
+      const useInput = props.useInput;
+      const useProjection = props.useProjection;
+      const inputState = typeof useInput === 'function' ? useInput() : props.input;
+      const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
+      const now = useNow(5000);
+
+      if (sessionId && turnNumber !== undefined) {
+        const known = latestTurnBySession.get(sessionId) ?? -1;
+        if (turnNumber > known) latestTurnBySession.set(sessionId, turnNumber);
+      }
+      if (!sessionId || turnNumber === undefined) return null;
+      const isLatest = turnNumber >= (latestTurnBySession.get(sessionId) ?? turnNumber);
+      const catalog = catalogState.data;
+      if (!catalog) return null;
+      const settings = settingsWithDefaults(settingsRaw, catalog);
+
+      const draft = inputState?.draft ?? '';
+      const model = pickModel(catalog, turnState?.model ?? session?.model);
+      const contextTokens = pressure?.projectedTokens ?? pressure?.pressureTokens ?? session?.context?.projectedTokens ?? session?.context?.pressureTokens ?? 0;
+      const estimate =
+        isLatest && draft.trim()
+          ? estimateFor({
+              draft,
+              contextTokens,
+              outputTokens: settings.expectedOutputTokens,
+              model,
+              isPeakNow: Boolean(peakAt(catalog.peakRanges, now)),
+            })
+          : null;
+      const heavy =
+        estimate && (estimate.totalTokens >= settings.warnTokens || estimate.currentUsd >= settings.warnUsd);
+
+      const showReceipt = settings.receipts !== false && turnState?.ok && (turnState.requests ?? 0) > 0;
+      if (!showReceipt && !heavy) return null;
+
+      const rate = catalog.usdRub?.rate ?? 80;
+      const isPeakNow = Boolean(peakAt(catalog.peakRanges, now));
+      const nextOffPeak = nextOffPeakOf(catalog.peakRanges, now);
+      const tariff = !turnState
+        ? ''
+        : turnState.unpricedRequests > 0 && turnState.peakRequests > 0 && turnState.offPeakRequests > 0
+          ? t('receiptMixed')
+          : turnState.peakRequests > 0 && turnState.offPeakRequests === 0
+            ? t('receiptPeak')
+            : turnState.peakRequests === 0 && turnState.offPeakRequests > 0
+              ? t('receiptOffPeak')
+              : t('receiptMixed');
+
+      return h(
+        'div',
+        { className: 'tud-chatcard', 'data-mode': isPeakNow ? 'peak' : 'offPeak' },
+        showReceipt
+          ? h(
+              React.Fragment,
+              null,
+              h(
+                'div',
+                { className: 'tud-chatcard-head' },
+                h(ClockGlyph, { size: 15 }),
+                h('strong', null, t('title')),
+                h('span', { className: 'tud-mode' }, tariff),
+              ),
+              h(
+                'div',
+                { className: 'tud-receipt-row' },
+                h('span', { className: 'tud-receipt-main' }, `${t('receiptTurn', { turn: turnNumber })} · ${t('receiptTokens', { tokens: formatTokens(turnState.totalTokens) })}`),
+                h('span', { className: 'tud-receipt-cost' }, t('receiptCost', { usd: formatUsd(turnState.costUsd), rub: formatRub(turnState.costUsd * rate) })),
+              ),
+              h(
+                'div',
+                { className: 'tud-receipt-sub' },
+                t('receiptBreakdown', {
+                  input: formatTokens(turnState.tokens.inputTokens),
+                  cache: formatTokens(turnState.tokens.cacheReadTokens),
+                  output: formatTokens(turnState.tokens.outputTokens),
+                }),
+              ),
+              turnState.unpricedRequests > 0 ? h('div', { className: 'tud-muted' }, t('receiptUnpriced')) : null,
+              h(
+                'div',
+                { className: 'tud-receipt-sub' },
+                isPeakNow
+                  ? t('receiptNext', { time: clockOf(nextOffPeak) })
+                  : t('receiptCheap', { time: clockOf(nextOffPeak) }),
+              ),
+            )
+          : null,
+        heavy && estimate
+          ? h(HeavyDraftNotice, {
+              t,
+              variant: 'chat',
+              draft,
+              sessionId,
+              model,
+              catalog,
+              settings,
+              contextTokens,
+              inputActions: props.inputActions,
+              now,
+            })
+          : null,
+      );
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Стили                                                               */
+    /* ------------------------------------------------------------------ */
+
+    const CSS = `
+.tud-root{position:fixed;right:16px;bottom:78px;z-index:1200;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;font-family:inherit}
+.tud-root>*{pointer-events:auto}
+.tud-pill{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px 0 10px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);box-shadow:0 10px 28px color-mix(in srgb,var(--dsw-alias-label-primary) 16%,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.tud-pill:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 40%,var(--dsw-alias-border-l2))}
+.tud-pill-label{font-weight:600}
+.tud-pill-time{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+.tud-pill[data-mode="offPeak"] .tud-dot{background:var(--dsw-alias-state-success-primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-state-success-primary) 20%,transparent)}
+.tud-pill[data-mode="peak"] .tud-dot{background:var(--dsw-alias-state-warn-primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-state-warn-primary) 22%,transparent)}
+.tud-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.tud-panel{width:360px;max-width:calc(100vw - 32px);border-radius:18px;border:1px solid var(--dsw-alias-border-l2);padding:14px 14px 12px;background:radial-gradient(420px 160px at 0% 0%,color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,transparent),transparent 70%),radial-gradient(420px 180px at 100% 0%,color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent),transparent 70%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 94%,transparent);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 24px 64px color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.4}
+.tud-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.tud-head-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.tud-head-text strong{font-size:13.5px}
+.tud-head-text span{font-size:10px;color:var(--dsw-alias-label-tertiary)}
+.tud-x{margin-left:auto;width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;font-size:12px;line-height:1}
+.tud-x:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.tud-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tud-badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:.02em}
+.tud-status[data-mode="peak"] .tud-badge{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 18%,transparent);color:var(--dsw-alias-state-warn-primary)}
+.tud-status[data-mode="offPeak"] .tud-badge{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 16%,transparent);color:var(--dsw-alias-state-success-primary)}
+.tud-status-text{font-size:10.5px;color:var(--dsw-alias-label-secondary);flex:1;min-width:140px}
+.tud-strip{display:grid;grid-template-columns:repeat(48,1fr);gap:1px;height:18px;border-radius:7px;overflow:hidden;background:var(--dsw-alias-bg-base);padding:2px;box-sizing:border-box}
+.tud-cell{border-radius:2px;background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 62%,transparent)}
+.tud-cell[data-peak="1"]{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 78%,transparent)}
+.tud-cell[data-past="1"]{opacity:.38}
+.tud-cell[data-now="1"]{outline:1.5px solid var(--dsw-alias-label-primary);outline-offset:-1px}
+.tud-hours{display:flex;justify-content:space-between;font-size:9px;color:var(--dsw-alias-label-tertiary);margin:3px 2px 10px;font-variant-numeric:tabular-nums}
+.tud-next{display:flex;flex-direction:column;gap:2px;font-size:11px;margin-bottom:9px}
+.tud-next>div:first-child{font-weight:600;font-size:11.5px}
+.tud-muted{color:var(--dsw-alias-label-tertiary);font-size:10px}
+.tud-hint{font-size:10px;color:var(--dsw-alias-label-secondary);line-height:1.4;margin-top:4px}
+.tud-hint-soft{color:var(--dsw-alias-label-tertiary)}
+.tud-prices{border-top:1px solid var(--dsw-alias-border-l1);padding-top:9px;margin-bottom:8px}
+.tud-section-title{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary);margin-bottom:6px}
+.tud-table{width:100%;border-collapse:collapse;font-size:10px}
+.tud-table th{font-weight:500;color:var(--dsw-alias-label-tertiary);text-align:right;padding:2px 3px;font-size:9px}
+.tud-table th:first-child{text-align:left}
+.tud-table td{padding:4px 3px;text-align:right;vertical-align:top;border-top:1px solid color-mix(in srgb,var(--dsw-alias-border-l1) 70%,transparent);font-variant-numeric:tabular-nums}
+.tud-table td:first-child{text-align:left}
+.tud-model{font-size:10px;color:var(--dsw-alias-label-primary);white-space:nowrap}
+.tud-usd{display:block;font-family:var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:9.5px;color:var(--dsw-alias-label-primary)}
+.tud-rub{display:block;font-size:8.5px;color:var(--dsw-alias-label-tertiary)}
+.tud-foot{display:flex;flex-wrap:wrap;gap:4px 8px;border-top:1px solid var(--dsw-alias-border-l1);padding-top:7px;font-size:9.5px}
+.tud-foot-actions{display:flex;justify-content:flex-end;margin-top:4px}
+.tud-settings{display:grid;grid-template-columns:1fr 1fr;gap:7px;border-top:1px solid var(--dsw-alias-border-l1);margin-top:8px;padding-top:9px}
+.tud-settings label{display:flex;flex-direction:column;gap:3px;font-size:9.5px;color:var(--dsw-alias-label-secondary)}
+.tud-settings input[type="number"]{height:26px;padding:0 6px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;min-width:0}
+.tud-settings .tud-check{flex-direction:row;align-items:center;gap:6px;grid-column:1 / -1}
+.tud-btn{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 70%,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.tud-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.tud-btn:disabled{opacity:.55;cursor:default}
+.tud-btn-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);border-color:transparent;font-weight:600}
+.tud-btn-primary:hover{background:var(--dsw-alias-label-primary);filter:brightness(.95)}
+.tud-btn-ghost{border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary);height:24px;padding:0 8px}
+.tud-notice{position:relative;display:flex;flex-direction:column;gap:5px;padding:10px 12px;margin:0 0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 34%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-warn-primary) 11%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);backdrop-filter:blur(10px);color:var(--dsw-alias-label-primary);font-size:11.5px;line-height:1.4}
+.tud-notice[data-mode="offPeak"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 32%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent)}
+.tud-notice-head{display:flex;align-items:center;gap:7px;font-size:11px}
+.tud-notice-head strong{font-size:12px}
+.tud-mode{font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 14%,transparent);border-radius:999px;padding:2px 7px;margin-left:auto}
+.tud-notice[data-mode="offPeak"] .tud-mode,.tud-chatcard[data-mode="offPeak"] .tud-mode{color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent)}
+.tud-notice-line{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.tud-strong{color:var(--dsw-alias-label-primary);font-weight:600}
+.tud-notice-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.tud-ok{color:var(--dsw-alias-state-success-primary);font-size:11px;font-weight:600}
+.tud-err{color:var(--dsw-alias-state-error-primary);font-size:10.5px}
+.tud-chatcard{display:flex;flex-direction:column;gap:5px;margin:6px 0 4px;padding:10px 12px;border-radius:14px;border:1px solid var(--dsw-alias-border-l1);background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 8%,transparent),transparent 55%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 78%,transparent);color:var(--dsw-alias-label-primary);font-size:11px;line-height:1.4}
+.tud-chatcard-head{display:flex;align-items:center;gap:7px;font-size:11px}
+.tud-receipt-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tud-receipt-main{font-size:12px;font-weight:600}
+.tud-receipt-cost{font-family:var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:10.5px;color:var(--dsw-alias-label-primary)}
+.tud-receipt-sub{font-size:10px;color:var(--dsw-alias-label-tertiary)}
+.tud-chatcard .tud-notice{margin:4px 0 0}
+@media (max-width:640px){.tud-root{right:10px;bottom:70px}.tud-panel{width:min(340px,calc(100vw - 20px))}}
+`;
+
+    /* ------------------------------------------------------------------ */
+    /* Точка монтирования                                                  */
+    /* ------------------------------------------------------------------ */
+
+    return {
+      inject: ['slots'],
+      __components: { Widget: TokenWidget, Composer: ComposerEntry, TurnTail: TurnTailEntry },
+      apply(ctx) {
+        const services = {
+          get locale() {
+            return safeGet(ctx, 'locale');
+          },
+        };
+
+        if (services.locale && typeof services.locale.register === 'function') {
+          try {
+            const dispose = services.locale.register(NS, { ru: RU, en: EN });
+            if (typeof ctx.effect === 'function' && typeof dispose === 'function') {
+              ctx.effect(() => dispose, 'token-usage-dekport: locale');
+            }
+          } catch {
+            // словари уже могли быть зарегистрированы
+          }
+        }
+
+        const style = document.createElement('style');
+        style.dataset.dshPlugin = NS;
+        style.textContent = CSS;
+        document.head.appendChild(style);
+        if (typeof ctx.effect === 'function') {
+          ctx.effect(() => () => style.remove(), 'token-usage-dekport: styles');
+        }
+
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register({ name: 'shell.overlay', id: 'token-usage-dekport:widget', order: 55 }, (props) =>
+            h(TokenWidget, { services, slotProps: props }),
+          ),
+        );
+        ctx.slots.inject('conversation.input.dock', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.dock', id: 'token-usage-dekport:composer', order: 70 },
+            (props) => h(ComposerEntry, { services, slotProps: props }),
+          ),
+        );
+        ctx.slots.inject('conversation.chat.turnTail', () =>
+          ctx.slots.register(
+            { name: 'conversation.chat.turnTail', id: 'token-usage-dekport:receipt', order: 40 },
+            (props) => h(TurnTailEntry, { services, slotProps: props }),
+          ),
+        );
+      },
+    };
+  },
+});
