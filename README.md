@@ -36,6 +36,27 @@
 Курс доллара к рублю берётся с cbr.ru (кэш 6 часов); если сеть недоступна,
 используется запасной курс из конфига (`usdRub`).
 
+## Установка
+
+Из npm (после публикации):
+
+```bash
+dsh plugin --profile web add dsh-token-usage-dekport
+```
+
+Без npm:
+
+```bash
+# локальная копия
+dsh plugin --profile web add file:/path/to/token-usage-dekport
+# tarball из dist/
+dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.1.0.tgz
+```
+
+После установки обновите страницу (F5): клиентская часть подхватывается при
+загрузке GUI. Плагин работает только при наличии сервиса `schedule` (Web-профиль
+DSH) — без него остаются виджет и оценка, а кнопка отложенного запуска скрыта.
+
 ## API
 
 `/token-usage-dekport/api/*` — только same-origin:

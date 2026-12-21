@@ -43,7 +43,7 @@
   },
   "author": "Dekport",
   "license": "SEE LICENSE IN LICENSE",
-  "homepage": "https://dekport.ru",
+  "homepage": "https://github.com/rfantomovic-eng/token_usage_dekport#readme",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -52,5 +52,12 @@
     "tokens",
     "pricing",
     "off-peak"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rfantomovic-eng/token_usage_dekport.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rfantomovic-eng/token_usage_dekport/issues"
+  }
 }
