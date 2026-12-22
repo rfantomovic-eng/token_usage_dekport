@@ -158,6 +158,7 @@
             <span class="pill-chip"><span class="mono">${escapeHtml(data.modelId || 'deepseek-v4-pro')}</span></span>
             <span class="icon-btn">◫</span>
             <span class="grow"></span>
+            <span id="schedule-mount"></span>
             <span class="ctx-ring"><span>60</span></span>
             <span class="send-btn">↑</span>
           </div>
@@ -230,6 +231,7 @@
     widgetHost.id = 'widget-mount';
     document.body.appendChild(widgetHost);
     mount('#widget-mount', components.Widget, { services });
+    mount('#schedule-mount', components.Schedule, { services, slotProps: buildSlotProps() });
   }
 
   function renderChatScene() {
@@ -249,6 +251,7 @@
       </div>`;
     mount('#composer-mount', components.Composer, { services, slotProps });
     mount('#turn-mount', components.TurnTail, { services, slotProps });
+    mount('#schedule-mount', components.Schedule, { services, slotProps });
   }
 
   function renderHeroScene() {

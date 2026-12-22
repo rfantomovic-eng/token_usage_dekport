@@ -72,6 +72,9 @@ window.__ModuleLoader__.load({
       noticeOffPeak: 'В {time} дешевле в 2 раза: ≈ {usd} (≈ {rub}), экономия ≈ {save}',
       noticeBestNow: 'Сейчас дешёвое окно — это лучшая цена',
       scheduleAt: 'Запустить в {time}',
+      scheduleChip: 'в {time}',
+      scheduledChip: '✓ в {time}',
+      scheduleFailed: 'не удалось',
       sendNow: 'Отправить сейчас',
       hide: 'Скрыть',
       scheduled: 'Отложено на {time}: сообщение придёт в этот чат',
@@ -147,6 +150,9 @@ window.__ModuleLoader__.load({
       noticeOffPeak: 'At {time} it is 2× cheaper: ≈ {usd} (≈ {rub}), saving ≈ {save}',
       noticeBestNow: 'Off-peak now — this is the best price',
       scheduleAt: 'Run at {time}',
+      scheduleChip: 'at {time}',
+      scheduledChip: '✓ at {time}',
+      scheduleFailed: 'failed',
       sendNow: 'Send now',
       hide: 'Hide',
       scheduled: 'Scheduled for {time}: the message will arrive in this chat',
@@ -604,10 +610,10 @@ window.__ModuleLoader__.load({
     }
 
     /* ------------------------------------------------------------------ */
-    /* Тяжёлый черновик: оценка и кнопка «Запустить в …»                    */
+    /* Тяжёлый черновик: текст напоминания (действие — у отправки)          */
     /* ------------------------------------------------------------------ */
 
-    function HeavyDraftNotice({ t, variant, draft, sessionId, model, catalog, settings, contextTokens, inputActions, now }) {
+    function HeavyDraftNotice({ t, variant, draft, model, catalog, settings, contextTokens, now }) {
       const ranges = catalog.peakRanges ?? [];
       const isDeepSeek = model?.provider === 'deepseek';
       const isPeakNow = Boolean(peakAt(ranges, now));
@@ -619,14 +625,9 @@ window.__ModuleLoader__.load({
         model,
         isPeakNow,
       });
-      const [busy, setBusy] = useState(false);
-      const [scheduledAt, setScheduledAt] = useState(null);
-      const [error, setError] = useState(null);
       const [hidden, setHidden] = useState(false);
 
       useEffect(() => {
-        setScheduledAt(null);
-        setError(null);
         setHidden(false);
       }, [draft]);
 
@@ -641,24 +642,6 @@ window.__ModuleLoader__.load({
           ? t('openaiLongMode', { threshold: formatTokens(threshold) })
           : t('openaiStandard');
       const modeKey = isDeepSeek ? (isPeakNow ? 'peak' : 'offPeak') : 'standard';
-      const canSchedule =
-        isDeepSeek && isPeakNow && nextOffPeak > now + 5000 && Boolean(sessionId) && Boolean(inputActions);
-
-      const schedule = async () => {
-        if (!inputActions) return;
-        setBusy(true);
-        setError(null);
-        try {
-          const payload = await schedulePrompt({ sessionId, prompt: draft, at: nextOffPeak });
-          const at = Date.parse(payload.scheduledAt ?? '') || nextOffPeak;
-          setScheduledAt(at);
-          if (typeof inputActions.setDraft === 'function') inputActions.setDraft('');
-        } catch (failure) {
-          setError(failure.message || String(failure));
-        } finally {
-          setBusy(false);
-        }
-      };
 
       return h(
         'div',
@@ -687,61 +670,173 @@ window.__ModuleLoader__.load({
             output: formatTokens(estimate.outputTokens),
           }),
         ),
-        scheduledAt
-          ? h('div', { className: 'tud-ok' }, t('scheduled', { time: clockOf(scheduledAt) }))
-          : h(
-              React.Fragment,
-              null,
-              h(
-                'div',
-                { className: 'tud-notice-line' },
-                t('noticeNow', {
-                  mode: modeLabel,
-                  usd: formatUsd(estimate.currentUsd),
-                  rub: formatRub(estimate.currentUsd * rate),
-                }),
-              ),
-              h(
-                'div',
-                { className: `tud-notice-line${isDeepSeek ? ' tud-strong' : ''}` },
-                isDeepSeek
-                  ? isPeakNow
-                    ? t('noticeOffPeak', {
-                        time: clockOf(nextOffPeak),
-                        usd: formatUsd(estimate.offPeakUsd),
-                        rub: formatRub(estimate.offPeakUsd * rate),
-                        save: formatUsd(estimate.saveUsd),
-                      })
-                    : t('noticeBestNow')
-                  : t('openaiNoSchedule'),
-              ),
-              error ? h('div', { className: 'tud-err' }, t('planFailed', { error })) : null,
-              h(
-                'div',
-                { className: 'tud-notice-actions' },
-                canSchedule
-                  ? h(
-                      'button',
-                      { type: 'button', className: 'tud-btn tud-btn-primary', disabled: busy, onClick: schedule },
-                      busy ? t('scheduling') : t('scheduleAt', { time: clockOf(nextOffPeak) }),
-                    )
-                  : null,
-                inputActions
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'tud-btn',
-                        onClick: () => {
-                          if (typeof inputActions.submit === 'function') inputActions.submit();
-                        },
-                      },
-                      t('sendNow'),
-                    )
-                  : null,
-              ),
-            ),
+        h(
+          'div',
+          { className: 'tud-notice-line' },
+          t('noticeNow', {
+            mode: modeLabel,
+            usd: formatUsd(estimate.currentUsd),
+            rub: formatRub(estimate.currentUsd * rate),
+          }),
+        ),
+        h(
+          'div',
+          { className: `tud-notice-line${isDeepSeek ? ' tud-strong' : ''}` },
+          isDeepSeek
+            ? isPeakNow
+              ? t('noticeOffPeak', {
+                  time: clockOf(nextOffPeak),
+                  usd: formatUsd(estimate.offPeakUsd),
+                  rub: formatRub(estimate.offPeakUsd * rate),
+                  save: formatUsd(estimate.saveUsd),
+                })
+              : t('noticeBestNow')
+            : t('openaiNoSchedule'),
+        ),
       );
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Компактное действие у кнопки отправки: запуск в дешёвое окно         */
+    /* ------------------------------------------------------------------ */
+
+    function ScheduleChip({ services, slotProps }) {
+      const t = useTranslate(services);
+      const catalogState = useCatalog();
+      const settingsRaw = useSettings();
+      const props = slotProps ?? {};
+      const useInput = props.useInput;
+      const useProjection = props.useProjection;
+      const inputDraft = typeof useInput === 'function' ? useInput(selectDraft) : undefined;
+      const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
+      const modelSelection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
+      const sessionId = props.sessionId;
+      const inputActions = props.inputActions;
+      const session = useSessionState(sessionId);
+      const now = useNow(5000);
+      const [busy, setBusy] = useState(false);
+      const [scheduledAt, setScheduledAt] = useState(null);
+      const [error, setError] = useState(null);
+
+      useEffect(() => {
+        if (!scheduledAt) return undefined;
+        const timer = setTimeout(() => setScheduledAt(null), 8000);
+        return () => clearTimeout(timer);
+      }, [scheduledAt]);
+      useEffect(() => {
+        if (!error) return undefined;
+        const timer = setTimeout(() => setError(null), 8000);
+        return () => clearTimeout(timer);
+      }, [error]);
+      const catalog = catalogState.data;
+      const draft = inputDraft ?? props.input?.draft ?? '';
+
+      useEffect(() => {
+        setError(null);
+      }, [draft]);
+      const settings = catalog ? settingsWithDefaults(settingsRaw, catalog) : null;
+      const ranges = catalog?.peakRanges ?? [];
+      const isPeakNow = Boolean(peakAt(ranges, now));
+      const nextOffPeak = nextOffPeakOf(ranges, now);
+      const selection = modelSelection?.next ?? modelSelection?.lastUsed ?? null;
+      const model = catalog ? chooseModelForNext(catalog, { selection, session, turnState: null }) : null;
+      const contextTokens =
+        pressure?.projectedTokens ??
+        pressure?.pressureTokens ??
+        session?.context?.projectedTokens ??
+        session?.context?.pressureTokens ??
+        0;
+      const estimate =
+        catalog && draft.trim()
+          ? estimateFor({
+              draft,
+              contextTokens,
+              outputTokens: settings.expectedOutputTokens,
+              model,
+              isPeakNow,
+            })
+          : null;
+      const heavy =
+        estimate && (estimate.totalTokens >= settings.warnTokens || estimate.currentUsd >= settings.warnUsd);
+      const canSchedule =
+        Boolean(heavy) &&
+        model?.provider === 'deepseek' &&
+        isPeakNow &&
+        nextOffPeak > now + 5000 &&
+        Boolean(sessionId) &&
+        Boolean(inputActions) &&
+        draft.trim().length > 0;
+
+      const schedule = async () => {
+        if (!inputActions || !sessionId || !catalog) return;
+        const clickNow = Date.now();
+        if (!peakAt(catalog.peakRanges, clickNow)) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const at = nextOffPeakOf(catalog.peakRanges, clickNow);
+          const payload = await schedulePrompt({ sessionId, prompt: draft, at });
+          const scheduled = Date.parse(payload.scheduledAt ?? '') || at;
+          setScheduledAt(scheduled);
+          if (typeof inputActions.setDraft === 'function') inputActions.setDraft('');
+        } catch (failure) {
+          setError(failure.message || String(failure));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      if (busy) {
+        return h(
+          'button',
+          { type: 'button', className: 'tud-schedule-chip', 'data-state': 'busy', disabled: true, title: t('scheduling') },
+          h(ClockGlyph, { size: 14 }),
+          h('span', null, t('scheduling')),
+        );
+      }
+      if (error) {
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'tud-schedule-chip',
+            'data-state': 'error',
+            title: t('planFailed', { error }),
+            onClick: canSchedule ? schedule : undefined,
+          },
+          h('span', null, t('scheduleFailed')),
+        );
+      }
+      if (canSchedule) {
+        const at = clockOf(nextOffPeak);
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'tud-schedule-chip',
+            'data-state': 'schedule',
+            title: t('scheduleAt', { time: at }),
+            onClick: schedule,
+          },
+          h(ClockGlyph, { size: 14 }),
+          h('span', null, t('scheduleChip', { time: at })),
+        );
+      }
+      if (scheduledAt) {
+        const at = clockOf(scheduledAt);
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'tud-schedule-chip',
+            'data-state': 'ok',
+            disabled: true,
+            title: t('scheduled', { time: at }),
+          },
+          h('span', null, t('scheduledChip', { time: at })),
+        );
+      }
+      return null;
     }
 
     /* ------------------------------------------------------------------ */
@@ -1226,12 +1321,10 @@ window.__ModuleLoader__.load({
         t,
         variant: 'dock',
         draft,
-        sessionId,
         model,
         catalog,
         settings,
         contextTokens,
-        inputActions: props.inputActions,
         now,
       });
     }
@@ -1370,12 +1463,10 @@ window.__ModuleLoader__.load({
               t,
               variant: 'chat',
               draft,
-              sessionId,
               model: nextModel,
               catalog,
               settings,
               contextTokens,
-              inputActions: props.inputActions,
               now,
             })
           : null,
@@ -1453,6 +1544,11 @@ window.__ModuleLoader__.load({
 .tud-btn-primary{background:#f4f7fa;color:#0f1115;border-color:rgba(15,17,21,.14);font-weight:600}
 .tud-btn-primary:hover{background:#ffffff;filter:none}
 .tud-btn-ghost{border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary);height:24px;padding:0 8px}
+.tud-schedule-chip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 55%,var(--dsw-alias-border-l2));background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap}
+.tud-schedule-chip:hover{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 26%,transparent)}
+.tud-schedule-chip:disabled{opacity:.65;cursor:default}
+.tud-schedule-chip[data-state="ok"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 58%,var(--dsw-alias-border-l2));background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 16%,transparent)}
+.tud-schedule-chip[data-state="error"]{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 55%,var(--dsw-alias-border-l2));background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent);color:var(--dsw-alias-state-error-primary)}
 .tud-notice{position:relative;display:flex;flex-direction:column;gap:5px;padding:10px 12px;margin:0 0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 34%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-warn-primary) 11%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);backdrop-filter:blur(10px);color:var(--dsw-alias-label-primary);font-size:11.5px;line-height:1.4}
 .tud-notice[data-mode="offPeak"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 32%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent)}
 .tud-notice[data-mode="standard"]{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 30%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 9%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent)}
@@ -1483,7 +1579,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      __components: { Widget: TokenWidget, Composer: ComposerEntry, TurnTail: TurnTailEntry },
+      __components: { Widget: TokenWidget, Composer: ComposerEntry, TurnTail: TurnTailEntry, Schedule: ScheduleChip },
       apply(ctx) {
         const services = {
           get locale() {
@@ -1525,6 +1621,12 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.chat.turnTail', id: 'token-usage-dekport:receipt', order: 40 },
             (props) => h(TurnTailEntry, { services, slotProps: props }),
+          ),
+        );
+        ctx.slots.inject('conversation.input.right', () =>
+          ctx.slots.register(
+            { name: 'conversation.input.right', id: 'token-usage-dekport:schedule', order: 20 },
+            (props) => h(ScheduleChip, { services, slotProps: props }),
           ),
         );
       },

@@ -68,5 +68,10 @@ const Composer = () => plugin.__components.Composer({ services, slotProps });
 const Tail = () => plugin.__components.TurnTail({ services, slotProps: { ...slotProps, turn: { turn: 1 } } });
 assert.equal(renderToString(React.createElement(Composer)), '');
 assert.equal(renderToString(React.createElement(Tail)), '');
+const Schedule = () => plugin.__components.Schedule({
+  services,
+  slotProps: { ...slotProps, inputActions: { setDraft() {}, submit() {} } },
+});
+assert.equal(renderToString(React.createElement(Schedule)), '');
 
-console.log('ok   Widget / Composer / TurnTail отрисованы без ошибок');
+console.log('ok   Widget / Composer / TurnTail / Schedule отрисованы без ошибок');
