@@ -68,14 +68,16 @@
       <div class="side-user"><span class="avatar">BR</span><span>Bazhukov Roman</span></div>
     </aside>`;
 
-  const topbar = `
+  function topbar() {
+    return `
     <header class="topbar">
-      <span class="topbar-title">Проверка веток хаба</span>
-      <span class="pill-chip"><span class="mono">deepseek-v4-pro</span></span>
+      <span class="topbar-title">${escapeHtml(data.mockTitle || 'Проверка веток хаба')}</span>
+      <span class="pill-chip"><span class="mono">${escapeHtml(data.modelId || 'deepseek-v4-pro')}</span></span>
       <span class="pill-chip accent">Рабочая копия</span>
       <span class="topbar-spacer"></span>
-      <span class="pill-chip"><span class="mono">624.5k / 1.0M</span></span>
+      <span class="pill-chip"><span class="mono">${escapeHtml(data.contextLabel || '624.5k / 1.0M')}</span></span>
     </header>`;
+  }
 
   const bars = [26, 34, 30, 22, 38, 44, 28, 36, 52, 34, 30, 42, 48, 36, 26, 32, 44, 58, 40, 36, 48, 54, 34, 46]
     .map((height, index) => `<i class="${index < 7 ? 'hot' : ''}" style="height:${height}px"></i>`)
@@ -109,7 +111,7 @@
       </div>
     </aside>`;
 
-  const messages = `
+  const deepseekMessages = `
     <div class="msg-user">Проверь ветки хаба и собери отчёт по статусам на неделю.</div>
     <div class="msg-ai">
       <h4>Отчёт по веткам готов</h4>
@@ -125,6 +127,26 @@
       <div class="msg-meta">контекст 624.5k · окно 1.0M</div>
     </div>`;
 
+  const openaiMessages = `
+    <div class="msg-user">Сделай ревью последнего PR и проверь, что тесты проходят.</div>
+    <div class="msg-ai">
+      <h4>Ревью готово</h4>
+      <p>Два замечания в <code>src/usage.mjs</code>, одно блокирующее: нет проверки на пустой ответ. Тесты проходят — 14/14.</p>
+      <div class="tool-row"><span class="tick"></span>Прочитан diff PR #482</div>
+      <div class="tool-row"><span class="tick"></span>Запущены тесты 14 файлов</div>
+      <div class="msg-meta">ревью · gpt-6.3-astra</div>
+    </div>
+    <div class="msg-user">Что важнее исправить до релиза?</div>
+    <div class="msg-ai">
+      <h4>Блокирующее — проверка пустого ответа</h4>
+      <p>Остальное — по желанию. После фикса предлагаю прогнать тесты ещё раз и проверить миграцию.</p>
+      <div class="msg-meta">контекст 180k · окно 272K</div>
+    </div>`;
+
+  function messages() {
+    return data.mockChat === 'openai' ? openaiMessages : deepseekMessages;
+  }
+
   function composer({ text, mount = '' }) {
     return `
       <div class="composer-zone">
@@ -133,7 +155,7 @@
           <div class="composer-text">${escapeHtml(text)}</div>
           <div class="composer-row">
             <span class="icon-btn">＋</span>
-            <span class="pill-chip"><span class="mono">deepseek-v4-pro</span></span>
+            <span class="pill-chip"><span class="mono">${escapeHtml(data.modelId || 'deepseek-v4-pro')}</span></span>
             <span class="icon-btn">◫</span>
             <span class="grow"></span>
             <span class="ctx-ring"><span>60</span></span>
@@ -195,9 +217,9 @@
       <div class="app">
         ${sidebar}
         <main class="app-main">
-          ${topbar}
+          ${topbar()}
           <div class="chat-area">
-            <div class="chat-scroll"><div class="chat-col">${messages}</div></div>
+            <div class="chat-scroll"><div class="chat-col">${messages()}</div></div>
             ${composer({ text: 'Подготовь план на неделю по веткам хаба.' })}
           </div>
         </main>
@@ -214,11 +236,11 @@
     const slotProps = buildSlotProps();
     root.innerHTML = `
       <div class="chat-only">
-        ${topbar}
+        ${topbar()}
         <div class="chat-area">
           <div class="chat-scroll">
             <div class="chat-col">
-              ${messages}
+              ${messages()}
               <div id="turn-mount"></div>
             </div>
           </div>

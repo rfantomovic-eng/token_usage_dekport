@@ -10,11 +10,15 @@ import { join } from 'node:path';
 import {
   HOLIDAYS,
   catalogPayload,
+  costAt,
   costUsd,
+  isOfficialProvider,
   isPeak,
   nextOffPeakStart,
   nextSwitch,
+  openAiModeMultiplier,
   resolveModel,
+  tariffFor,
 } from '../src/pricing.mjs';
 import { summarizeEvents } from '../src/stats.mjs';
 import { createApiHandler } from '../src/api.mjs';
@@ -68,6 +72,65 @@ async function main() {
     assert.equal(costUsd('unknown', usage, 'peak'), null);
   });
 
+  await test('OpenAI: тарифы Standard, short/long и маршрут провайдера', () => {
+    const short = { inputTokens: 1000, cacheReadTokens: 2000, cacheWriteTokens: 500, outputTokens: 1000 };
+    const shortCost = costUsd('gpt-6.2-astra', short, 'standard-short');
+    assert.ok(Math.abs(shortCost - (8 * 1000 + 0.4 * 2000 + 10 * 500 + 40 * 1000) / 1e6) < 1e-12);
+    const long = { inputTokens: 272_001, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1000 };
+    assert.equal(tariffFor('gpt-6.2-astra', long, Date.parse('2026-12-21T02:00:00Z')), 'standard-long');
+    const exact = { inputTokens: 272_000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1000 };
+    assert.equal(tariffFor('gpt-6.2-astra', exact, Date.parse('2026-12-21T02:00:00Z')), 'standard-short');
+    const longCost = costUsd('gpt-6.2-astra', long, 'standard-long');
+    assert.ok(Math.abs(longCost - (16 * 272_001 + 60 * 1000) / 1e6) < 1e-12);
+    // У OpenAI нет почасовой скидки: цена не зависит от времени запроса.
+    const atPeak = costAt('gpt-6.3-astra', short, Date.parse('2026-12-21T02:00:00Z'));
+    const atOffPeak = costAt('gpt-6.3-astra', short, Date.parse('2026-12-21T05:00:00Z'));
+    assert.equal(atPeak, atOffPeak);
+    assert.equal(isOfficialProvider('gpt-6.2-astra', 'openai'), true);
+    assert.equal(isOfficialProvider('gpt-6.2-astra', 'openrouter'), false);
+    assert.equal(isOfficialProvider('deepseek-flash', 'deepseek-official'), true);
+    assert.equal(resolveModel('gpt-6.3-astra').provider, 'openai');
+    assert.equal(openAiModeMultiplier('gpt-6.2-astra', 'fast'), 2);
+    assert.equal(openAiModeMultiplier('gpt-6.2-astra', 'ultrafast', Date.parse('2026-12-22T00:00:00Z')), 3);
+    assert.equal(openAiModeMultiplier('gpt-6.2-astra', 'ultrafast', Date.parse('2027-03-01T09:00:00Z')), 6);
+    assert.equal(openAiModeMultiplier('gpt-6.3-astra', 'ultrafast', Date.parse('2026-12-22T00:00:00Z')), 1);
+  });
+
+  await test('сводка событий OpenAI: standard-запросы и стоимость', () => {
+    const events = [
+      { type: 'request/context', time: Date.parse('2026-12-21T02:00:00Z'), data: { provider: 'openai', model: 'gpt-6.3-astra' } },
+      {
+        type: 'assistant/message',
+        time: Date.parse('2026-12-21T02:00:05Z'),
+        data: {
+          turn: 1,
+          step: 1,
+          usage: { inputTokens: 1000, cacheReadTokens: 2000, cacheWriteTokens: 500, outputTokens: 1000 },
+          message: { source: { provider: 'openai', model: 'gpt-6.3-astra' } },
+        },
+      },
+      {
+        type: 'assistant/message',
+        time: Date.parse('2026-12-21T02:00:10Z'),
+        data: {
+          turn: 1,
+          step: 2,
+          usage: { inputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1000 },
+          message: { source: { provider: 'openrouter', model: 'gpt-6.3-astra' } },
+        },
+      },
+    ];
+    const summary = summarizeEvents(events);
+    assert.equal(summary.requests, 2);
+    assert.equal(summary.standardRequests, 2);
+    assert.equal(summary.pricedRequests, 1);
+    assert.equal(summary.unpricedRequests, 1);
+    assert.equal(summary.provider, 'openai');
+    assert.equal(summary.model, 'gpt-6.3-astra');
+    const one = summarizeEvents(events, { turn: 1 });
+    assert.equal(one.requests, 2);
+  });
+
   await test('сводка событий: модель из request/context и стоимость по времени', () => {
     const events = [
       { type: 'request/context', time: Date.parse('2026-12-21T01:50:00Z'), data: { provider: 'deepseek-official', model: 'deepseek-flash' } },
@@ -109,7 +172,9 @@ async function main() {
   await test('каталог: окна, праздники, курс и модели', () => {
     const payload = catalogPayload(Date.parse('2026-12-21T02:00:00Z'), { usdRub: 80.5, usdRubAsOf: '2026-12-21', usdRubSource: 'cbr' });
     assert.equal(payload.isPeak, true);
-    assert.equal(payload.pricing.models.length, 2);
+    assert.equal(payload.pricing.models.length, 4);
+    assert.equal(payload.pricing.providers.length, 2);
+    assert.ok(payload.pricing.models.some((model) => model.id === 'gpt-6.2-astra' && model.provider === 'openai'));
     assert.equal(payload.usdRub.rate, 80.5);
     assert.ok(payload.peakRanges.length > 10);
     assert.ok(payload.schedule.holidays.includes('2026-10-01'));

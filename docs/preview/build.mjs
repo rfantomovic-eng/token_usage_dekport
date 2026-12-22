@@ -15,7 +15,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-import { catalogPayload, nextOffPeakStart } from '../../src/pricing.mjs';
+import { catalogPayload, costUsd, nextOffPeakStart } from '../../src/pricing.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -33,6 +33,8 @@ const REACT_DOM_UMD = join(PROFILE, 'node_modules/react-dom/umd/react-dom.produc
 
 const DRAFT =
   'Проанализируй все ветки хаба: статусы, незакоммиченные изменения и карточки задач. Собери сводку для планёрки, отметь риски и предложи, что взять в работу на неделе.';
+const OPENAI_DRAFT =
+  'Проведи глубокий аудит репозитория: архитектура, тесты, обработка ошибок и производительность. Подготовь список находок с приоритетами и план исправлений на неделю.';
 const CONTEXT_TOKENS = 624500;
 
 function findChrome() {
@@ -61,41 +63,81 @@ function findChrome() {
   return null;
 }
 
-function buildData({ scene, theme, now, widgetOpen }) {
+function buildData({
+  scene,
+  theme,
+  now,
+  widgetOpen,
+  widgetTab,
+  provider = 'deepseek-official',
+  model = 'deepseek-v4-pro',
+  contextTokens = CONTEXT_TOKENS,
+  contextLabel,
+  mockChat = 'deepseek',
+  mockTitle,
+  draft,
+}) {
   const nowMs = Date.parse(now);
+  const isOpenAi = provider === 'openai';
   const catalog = catalogPayload(nowMs, { usdRub: 80.42, usdRubAsOf: '2026-12-21', usdRubSource: 'cbr' });
   catalog.defaults = { warnTokens: 40000, warnUsd: 0.05, expectedOutputTokens: 8000 };
   const startedAt = nowMs - 420000;
   const endedAt = nowMs - 60000;
+  const contextWindow = isOpenAi ? 272000 : 1000000;
+  const turnTokens = isOpenAi
+    ? { inputTokens: 18450, cacheReadTokens: 512300, cacheWriteTokens: 12000, outputTokens: 3120 }
+    : { inputTokens: 18450, cacheReadTokens: 512300, cacheWriteTokens: 0, outputTokens: 3120 };
+  const turnTotal = Object.values(turnTokens).reduce((sum, value) => sum + value, 0);
+  const turnCost = costUsd(model, turnTokens, isOpenAi ? 'standard-short' : 'peak') ?? 0;
+  const stateTokens = { inputTokens: 86400, cacheReadTokens: 5140000, outputTokens: 61200, cacheWriteTokens: 0 };
   return {
     scene,
     theme,
     now: nowMs,
     widgetOpen: Boolean(widgetOpen),
-    draft: DRAFT,
+    widgetTab: widgetTab || 'deepseek',
+    draft: draft || (mockChat === 'openai' ? OPENAI_DRAFT : DRAFT),
+    modelId: model,
+    contextLabel: contextLabel || (isOpenAi ? `${Math.round(contextTokens / 1000)}k / 272K` : '624.5k / 1.0M'),
+    mockChat,
+    mockTitle: mockTitle || (mockChat === 'openai' ? 'Ревью PR #482' : 'Проверка веток хаба'),
     turnNumber: 7,
     scheduleAt: new Date(nextOffPeakStart(nowMs + 5000)).toISOString(),
-    pressure: { pressureTokens: 618000, projectedTokens: CONTEXT_TOKENS, contextWindow: 1000000 },
-    usage: { uncachedInputTokens: 86400, outputTokens: 61200, cacheReadTokens: 5140000, cacheWriteTokens: 0 },
+    pressure: {
+      pressureTokens: Math.round(contextTokens * 0.99),
+      projectedTokens: contextTokens,
+      contextWindow,
+    },
+    usage: {
+      uncachedInputTokens: stateTokens.inputTokens,
+      outputTokens: stateTokens.outputTokens,
+      cacheReadTokens: stateTokens.cacheReadTokens,
+      cacheWriteTokens: stateTokens.cacheWriteTokens,
+    },
     catalog,
     state: {
       ok: true,
       sessionId: 'preview-session',
-      provider: 'deepseek-official',
-      model: 'deepseek-v4-pro',
+      provider,
+      model,
       modelKnown: true,
       requests: 12,
       pricedRequests: 12,
       unpricedRequests: 0,
       priced: true,
-      peakRequests: 9,
-      offPeakRequests: 3,
-      tokens: { inputTokens: 86400, cacheReadTokens: 5140000, outputTokens: 61200, cacheWriteTokens: 0 },
-      totalTokens: 5287600,
-      costUsd: 0.2698,
+      peakRequests: isOpenAi ? 0 : 9,
+      offPeakRequests: isOpenAi ? 0 : 3,
+      standardRequests: isOpenAi ? 12 : 0,
+      tokens: stateTokens,
+      totalTokens: stateTokens.inputTokens + stateTokens.cacheReadTokens + stateTokens.outputTokens + stateTokens.cacheWriteTokens,
+      costUsd: costUsd(model, stateTokens, isOpenAi ? 'standard-short' : 'peak') ?? 0,
       startedAt,
       endedAt,
-      context: { pressureTokens: 618000, projectedTokens: CONTEXT_TOKENS, contextWindow: 1000000 },
+      context: {
+        pressureTokens: Math.round(contextTokens * 0.99),
+        projectedTokens: contextTokens,
+        contextWindow,
+      },
       serverNow: nowMs,
       isPeak: catalog.isPeak,
     },
@@ -103,18 +145,19 @@ function buildData({ scene, theme, now, widgetOpen }) {
       ok: true,
       sessionId: 'preview-session',
       turn: 7,
-      provider: 'deepseek-official',
-      model: 'deepseek-v4-pro',
+      provider,
+      model,
       modelKnown: true,
       requests: 3,
       pricedRequests: 3,
       unpricedRequests: 0,
       priced: true,
-      peakRequests: 3,
+      peakRequests: isOpenAi ? 0 : 3,
       offPeakRequests: 0,
-      tokens: { inputTokens: 18450, cacheReadTokens: 512300, outputTokens: 3120, cacheWriteTokens: 0 },
-      totalTokens: 533870,
-      costUsd: 0.0592504,
+      standardRequests: isOpenAi ? 3 : 0,
+      tokens: turnTokens,
+      totalTokens: turnTotal,
+      costUsd: turnCost,
       startedAt,
       endedAt,
     },
@@ -187,6 +230,7 @@ async function shoot(browser, base, spec) {
       };
       try {
         localStorage.setItem('dsh-token-usage-dekport.open', data.widgetOpen ? '1' : '0');
+        localStorage.setItem('dsh-token-usage-dekport.tab', data.widgetTab || 'deepseek');
       } catch {
         // file:// или приватный режим
       }
@@ -276,11 +320,38 @@ async function main() {
       waitFor: '.tud-panel',
     });
     await shoot(browser, base, {
+      file: 'openai.png',
+      scene: 'widget',
+      theme: 'dark',
+      now: '2026-12-21T09:10:00Z',
+      widgetOpen: true,
+      widgetTab: 'openai',
+      dsf: 2,
+      viewport: apps.viewport,
+      clipTo: '.tud-root',
+      padding: 26,
+      waitFor: '.tud-panel',
+    });
+    await shoot(browser, base, {
       file: 'reminder.png',
       scene: 'chat',
       theme: 'dark',
       now: '2026-12-21T09:10:00Z',
       widgetOpen: false,
+      dsf: 2,
+      viewport: { width: 980, height: 820 },
+      waitFor: '.tud-chatcard',
+    });
+    await shoot(browser, base, {
+      file: 'openai-chat.png',
+      scene: 'chat',
+      theme: 'dark',
+      now: '2026-12-21T09:10:00Z',
+      widgetOpen: false,
+      provider: 'openai',
+      model: 'gpt-6.3-astra',
+      contextTokens: 180000,
+      mockChat: 'openai',
       dsf: 2,
       viewport: { width: 980, height: 820 },
       waitFor: '.tud-chatcard',

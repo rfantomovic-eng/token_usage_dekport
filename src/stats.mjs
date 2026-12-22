@@ -2,7 +2,7 @@
  * Разбор журнала сессии: токены, модель и стоимость по времени каждого
  * запроса (пик дороже скидки вдвое).
  */
-import { OFFICIAL_PROVIDERS, costAt, isPeak, resolveModel } from './pricing.mjs';
+import { costAt, isOfficialProvider, isPeak, resolveModel } from './pricing.mjs';
 
 export function emptyUsage() {
   return { inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, cacheWriteTokens: 0 };
@@ -27,6 +27,7 @@ export function summarizeEvents(events, { turn } = {}) {
   let unpricedRequests = 0;
   let peakRequests = 0;
   let offPeakRequests = 0;
+  let standardRequests = 0;
   let costUsd = 0;
   let startedAt = null;
   let endedAt = null;
@@ -51,9 +52,14 @@ export function summarizeEvents(events, { turn } = {}) {
     const source = event.data.message?.source ?? {};
     const messageProvider = source.provider ?? provider;
     const messageModel = source.model ?? model;
-    const peak = isPeak(event.time);
-    if (peak) peakRequests += 1;
-    else offPeakRequests += 1;
+    const messageInfo = resolveModel(messageModel);
+    if (messageInfo?.provider === 'openai') {
+      standardRequests += 1;
+    } else {
+      const peak = isPeak(event.time);
+      if (peak) peakRequests += 1;
+      else offPeakRequests += 1;
+    }
 
     tokens.inputTokens += usage.inputTokens ?? 0;
     tokens.outputTokens += usage.outputTokens ?? 0;
@@ -61,8 +67,7 @@ export function summarizeEvents(events, { turn } = {}) {
     tokens.cacheWriteTokens += usage.cacheWriteTokens ?? 0;
     requests += 1;
 
-    const known = resolveModel(messageModel);
-    if (known && OFFICIAL_PROVIDERS.has(messageProvider)) {
+    if (messageInfo && isOfficialProvider(messageModel, messageProvider)) {
       const value = costAt(messageModel, usage, event.time);
       if (value !== null) {
         costUsd += value;
@@ -88,6 +93,7 @@ export function summarizeEvents(events, { turn } = {}) {
     priced: unpricedRequests === 0 && requests > 0,
     peakRequests,
     offPeakRequests,
+    standardRequests,
     tokens,
     totalTokens: tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens + tokens.outputTokens,
     costUsd,

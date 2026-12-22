@@ -1,7 +1,7 @@
 {
   "name": "dsh-token-usage-dekport",
-  "version": "0.1.0",
-  "description": "Token Usage Dekport — виджет внизу справа: когда DeepSeek дешевле, цены моделей и напоминание отложить тяжёлую задачу до дешёвого окна.",
+  "version": "0.2.0",
+  "description": "Token Usage Dekport — виджет внизу справа: тарифные окна DeepSeek, цены DeepSeek и OpenAI (GPT-6.2/6.3 Astra), оценка стоимости и напоминание отложить тяжёлую задачу до дешёвого окна.",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
@@ -51,7 +51,9 @@
     "dekport",
     "tokens",
     "pricing",
-    "off-peak"
+    "off-peak",
+    "openai",
+    "chatgpt"
   ],
   "repository": {
     "type": "git",
