@@ -395,6 +395,8 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const selectDraft = (state) => state?.draft ?? '';
+
     function pickModel(catalog, modelId, providerRoute) {
       const model = resolveModelInfo(catalog, modelId);
       if (!model) return null;
@@ -1182,7 +1184,7 @@ window.__ModuleLoader__.load({
       const props = slotProps ?? {};
       const useInput = props.useInput;
       const useProjection = props.useProjection;
-      const inputState = typeof useInput === 'function' ? useInput() : props.input;
+      const inputDraft = typeof useInput === 'function' ? useInput(selectDraft) : undefined;
       const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
       const modelSelection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
       const sessionId = props.sessionId;
@@ -1190,7 +1192,7 @@ window.__ModuleLoader__.load({
       const now = useNow(5000);
 
       const catalog = catalogState.data;
-      const draft = inputState?.draft ?? '';
+      const draft = inputDraft ?? props.input?.draft ?? '';
       if (!catalog || !sessionId || !draft.trim()) return null;
 
       const settings = settingsWithDefaults(settingsRaw, catalog);
@@ -1241,7 +1243,7 @@ window.__ModuleLoader__.load({
       const turnState = useTurnState(sessionId, turnNumber);
       const useInput = props.useInput;
       const useProjection = props.useProjection;
-      const inputState = typeof useInput === 'function' ? useInput() : props.input;
+      const inputDraft = typeof useInput === 'function' ? useInput(selectDraft) : undefined;
       const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
       const modelSelection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
       const now = useNow(5000);
@@ -1256,7 +1258,7 @@ window.__ModuleLoader__.load({
       if (!catalog) return null;
       const settings = settingsWithDefaults(settingsRaw, catalog);
 
-      const draft = inputState?.draft ?? '';
+      const draft = inputDraft ?? props.input?.draft ?? '';
       const selection = modelSelection?.next ?? modelSelection?.lastUsed ?? null;
       const nextModel = chooseModelForNext(catalog, { selection, session, turnState });
       const turnModelInfo = resolveModelInfo(catalog, turnState?.model);

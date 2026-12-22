@@ -128,11 +128,11 @@ dsh plugin --profile web add dsh-token-usage-dekport
 # локальная копия
 dsh plugin --profile web add file:/path/to/token-usage-dekport
 # tarball с GitHub
-dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.0.tgz
+dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.1.tgz
 # git-ссылка
 dsh plugin --profile web add https://github.com/rfantomovic-eng/token_usage_dekport
 # tarball из dist/
-dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.0.tgz
+dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.1.tgz
 ```
 
 После установки обновите страницу (F5): клиентская часть подхватывается при

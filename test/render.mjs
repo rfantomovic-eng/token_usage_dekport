@@ -59,8 +59,13 @@ const widget = renderToString(React.createElement(plugin.__components.Widget, { 
 assert.match(widget, /tud-pill/);
 assert.match(widget, /tud-root/);
 
-const Composer = () => plugin.__components.Composer({ services, slotProps: { sessionId: 's', input: { draft: '' } } });
-const Tail = () => plugin.__components.TurnTail({ services, slotProps: { sessionId: 's', turn: { turn: 1 } } });
+const selectorHook = (selector) => {
+  if (typeof selector !== 'function') throw new Error('standard selector hook called without a selector');
+  return selector({ draft: '' });
+};
+const slotProps = { sessionId: 's', useInput: selectorHook, useProjection: () => undefined, input: { draft: '' } };
+const Composer = () => plugin.__components.Composer({ services, slotProps });
+const Tail = () => plugin.__components.TurnTail({ services, slotProps: { ...slotProps, turn: { turn: 1 } } });
 assert.equal(renderToString(React.createElement(Composer)), '');
 assert.equal(renderToString(React.createElement(Tail)), '');
 
