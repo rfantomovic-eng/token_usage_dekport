@@ -1187,6 +1187,7 @@ window.__ModuleLoader__.load({
       const inputDraft = typeof useInput === 'function' ? useInput(selectDraft) : undefined;
       const pressure = typeof useProjection === 'function' ? useProjection('contextPressure') : undefined;
       const modelSelection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
+      const usageProjection = typeof useProjection === 'function' ? useProjection('tokenUsage') : undefined;
       const sessionId = props.sessionId;
       const session = useSessionState(sessionId);
       const now = useNow(5000);
@@ -1211,6 +1212,15 @@ window.__ModuleLoader__.load({
       if (!estimate) return null;
       const heavy = estimate.totalTokens >= settings.warnTokens || estimate.currentUsd >= settings.warnUsd;
       if (!heavy) return null;
+
+      // После первого оплаченного ответа напоминание уже показывает карточка в чате
+      // (TurnTailEntry) — не дублируем его над полем ввода.
+      const usedTokens =
+        (usageProjection?.uncachedInputTokens ?? 0) +
+        (usageProjection?.outputTokens ?? 0) +
+        (usageProjection?.cacheReadTokens ?? 0) +
+        (usageProjection?.cacheWriteTokens ?? 0);
+      if (usedTokens > 0 || (session?.requests ?? 0) > 0) return null;
 
       return h(HeavyDraftNotice, {
         t,
@@ -1440,8 +1450,8 @@ window.__ModuleLoader__.load({
 .tud-btn{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 70%,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
 .tud-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .tud-btn:disabled{opacity:.55;cursor:default}
-.tud-btn-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);border-color:transparent;font-weight:600}
-.tud-btn-primary:hover{background:var(--dsw-alias-label-primary);filter:brightness(.95)}
+.tud-btn-primary{background:#f4f7fa;color:#0f1115;border-color:rgba(15,17,21,.14);font-weight:600}
+.tud-btn-primary:hover{background:#ffffff;filter:none}
 .tud-btn-ghost{border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary);height:24px;padding:0 8px}
 .tud-notice{position:relative;display:flex;flex-direction:column;gap:5px;padding:10px 12px;margin:0 0 8px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary) 34%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-warn-primary) 11%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);backdrop-filter:blur(10px);color:var(--dsw-alias-label-primary);font-size:11.5px;line-height:1.4}
 .tud-notice[data-mode="offPeak"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 32%,var(--dsw-alias-border-l1));background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent),transparent 62%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent)}

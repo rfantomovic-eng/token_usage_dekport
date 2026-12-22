@@ -17,9 +17,9 @@
 </p>
 
 Плагин DeepSeek Harness: виджет **внизу справа** показывает, когда DeepSeek
-дешевле, сколько стоят модели DeepSeek и OpenAI и сколько токенов уходит; над
-полем ввода и в чате предупреждает о тяжёлой задаче и по кнопке откладывает её
-запуск до дешёвого окна DeepSeek.
+дешевле, сколько стоят модели DeepSeek и OpenAI и сколько токенов уходит;
+предупреждает о тяжёлой задаче в чате (а до первого ответа — над полем ввода) и
+по кнопке откладывает её запуск до дешёвого окна DeepSeek.
 
 ## Что внутри
 
@@ -27,13 +27,15 @@
   «скидка −50%» / «пик ×2» с обратным отсчётом, суточная шкала по местному
   времени, ближайшее дешёвое окно, цены `deepseek-flash` и `deepseek-v4-pro`
   за 1M токенов (скидка / пик) в долларах и рублях по курсу ЦБ.
-- **Над полем ввода** — оценка черновика: контекст + черновик + ожидаемый
+- **Напоминание о тяжёлой задаче** — одна карточка, без дубля. В новой сессии
+  до первого ответа она появляется над полем ввода; после первого завершённого
+  хода — в чате под последним ответом. Оценка: контекст + черновик + ожидаемый
   ответ → токены и стоимость. Если задача тяжёлая (порог в настройках), а
   сейчас пик — кнопка «Запустить в 13:00» ставит одноразовое расписание DSH
   на этот же чат и очищает черновик; есть «Отправить сейчас».
 - **В чате после хода** — квитанция: токены входа/кэша/выхода и стоимость
   хода (у DeepSeek каждый запрос считается по своему времени: пик или скидка).
-  Внизу чата — напоминание о черновике с той же кнопкой отложенного запуска.
+  Там же показывается напоминание о черновике с кнопкой отложенного запуска.
 - **OpenAI (GPT-6.2 Astra и GPT-6.3 Astra).** В панели появилась вкладка
   OpenAI: Standard-цены short/long, кэш, запись кэша и режимы API. Оценки,
   квитанции и напоминания в GPT-сессиях считаются по прайсу OpenAI. У OpenAI
@@ -63,7 +65,7 @@
 <p align="center">
   <img src="docs/screenshots/reminder.png" width="860" alt="Напоминание о тяжёлой задаче и квитанция хода в чате">
 </p>
-<p align="center"><sub>DeepSeek: квитанция хода в чате, напоминание о тяжёлом черновике и кнопка «Запустить в 13:00».</sub></p>
+<p align="center"><sub>DeepSeek: квитанция хода в чате, напоминание о тяжёлом черновике и кнопка «Запустить в 13:00»; после первого ответа карточка одна — над полем ввода дубля нет.</sub></p>
 
 <p align="center">
   <img src="docs/screenshots/openai-chat.png" width="860" alt="GPT-сессия: квитанция и напоминание считаются по OpenAI Standard">
@@ -128,11 +130,11 @@ dsh plugin --profile web add dsh-token-usage-dekport
 # локальная копия
 dsh plugin --profile web add file:/path/to/token-usage-dekport
 # tarball с GitHub
-dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.1.tgz
+dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.2.tgz
 # git-ссылка
 dsh plugin --profile web add https://github.com/rfantomovic-eng/token_usage_dekport
 # tarball из dist/
-dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.1.tgz
+dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.2.tgz
 ```
 
 После установки обновите страницу (F5): клиентская часть подхватывается при

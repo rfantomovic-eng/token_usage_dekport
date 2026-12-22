@@ -184,7 +184,7 @@
     return {
       sessionId: 'preview-session',
       input: inputState,
-      useInput: () => inputState,
+      useInput: (selector) => (typeof selector === 'function' ? selector(inputState) : inputState),
       useProjection: (key) => {
         if (key === 'contextPressure') return data.pressure;
         if (key === 'tokenUsage') return data.usage;
