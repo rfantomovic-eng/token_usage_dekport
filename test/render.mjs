@@ -73,5 +73,7 @@ const Schedule = () => plugin.__components.Schedule({
   slotProps: { ...slotProps, inputActions: { setDraft() {}, submit() {} } },
 });
 assert.equal(renderToString(React.createElement(Schedule)), '');
+const indicator = renderToString(React.createElement(plugin.__components.Indicator, { services }));
+assert.match(indicator, /tud-header-dot/);
 
-console.log('ok   Widget / Composer / TurnTail / Schedule отрисованы без ошибок');
+console.log('ok   Widget / Composer / TurnTail / Schedule / Indicator отрисованы без ошибок');

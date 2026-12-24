@@ -20,6 +20,8 @@
 дешевле, сколько стоят модели DeepSeek и OpenAI и сколько токенов уходит;
 предупреждает о тяжёлой задаче в чате (а до первого ответа — над полем ввода) и
 по компактной кнопке у отправки откладывает её запуск до дешёвого окна DeepSeek.
+На телефоне вместо плавающей пилюли в шапке диалога остаётся только оранжевая
+или зелёная точка; нажатие открывает панель в правом нижнем углу.
 
 ## Что внутри
 
@@ -27,6 +29,11 @@
   «скидка −50%» / «пик ×2» с обратным отсчётом, суточная шкала по местному
   времени, ближайшее дешёвое окно, цены `deepseek-flash` и `deepseek-v4-pro`
   за 1M токенов (скидка / пик) в долларах и рублях по курсу ЦБ.
+- **На телефоне** плавающая пилюля скрыта, чтобы не закрывать чат. В шапке
+  диалога остаётся маленькая точка: оранжевая в пик, зелёная вне пика (для
+  OpenAI — зелёная, там нет пиковых надбавок). Нажатие открывает тот же
+  виджет в правом нижнем углу, точка подсвечивается; закрыть можно повторным
+  нажатием или крестиком. На десктопе остаётся прежняя пилюля.
 - **Напоминание о тяжёлой задаче** — одна текстовая карточка, без дубля.
   В новой сессии до первого ответа она появляется над полем ввода; после
   первого завершённого хода — в чате под последним ответом. В ней есть оценка:
@@ -133,11 +140,11 @@ dsh plugin --profile web add dsh-token-usage-dekport
 # локальная копия
 dsh plugin --profile web add file:/path/to/token-usage-dekport
 # tarball с GitHub
-dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.3.tgz
+dsh plugin --profile web add https://raw.githubusercontent.com/rfantomovic-eng/token_usage_dekport/main/dist/dsh-token-usage-dekport-0.2.4.tgz
 # git-ссылка
 dsh plugin --profile web add https://github.com/rfantomovic-eng/token_usage_dekport
 # tarball из dist/
-dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.3.tgz
+dsh plugin --profile web add ./dist/dsh-token-usage-dekport-0.2.4.tgz
 ```
 
 После установки обновите страницу (F5): клиентская часть подхватывается при

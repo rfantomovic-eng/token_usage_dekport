@@ -1,11 +1,11 @@
 /**
  * Token Usage Dekport — клиентская часть.
  *
- * 1) Плавающий виджет в правом нижнем углу: тарифное окно DeepSeek,
- *    обратный отсчёт, суточная шкала и цены.
- * 2) Над полем ввода: оценка тяжёлого черновика и кнопка «Запустить в …».
- * 3) В чате после ответа: квитанция о расходе хода и напоминание о
- *    дешёвом окне.
+ * 1) Виджет: на десктопе — пилюля в правом нижнем углу, на телефоне —
+ *    точка оранж/зелёный в шапке диалога, открывающая панель в правом углу.
+ * 2) Тяжёлый черновик: текстовое напоминание в чате и компактная кнопка
+ *    «в 13:00» у кнопки отправки.
+ * 3) В чате после ответа: квитанция о расходе хода.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-token-usage-dekport',
@@ -18,6 +18,8 @@ window.__ModuleLoader__.load({
     const API = '/token-usage-dekport/api';
     const SETTINGS_KEY = 'dsh-token-usage-dekport.settings';
     const SETTINGS_EVENT = 'dsh-token-usage-dekport:settings';
+    const WIDGET_OPEN_KEY = 'dsh-token-usage-dekport.open';
+    const WIDGET_TAB_KEY = 'dsh-token-usage-dekport.tab';
 
     /* ------------------------------------------------------------------ */
     /* Тексты                                                              */
@@ -248,6 +250,80 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener(SETTINGS_EVENT, onChange);
       }, []);
       return settings;
+    }
+
+    /*
+     * Виджет открывается из двух мест: пилюли на десктопе и точки в шапке
+     * диалога на мобильном. Держим open/tab в одном модульном сторе.
+     */
+    const widgetUi = { open: null, tab: null, listeners: new Set() };
+
+    function readWidgetOpen() {
+      try {
+        return window.localStorage.getItem(WIDGET_OPEN_KEY) === '1';
+      } catch {
+        return false;
+      }
+    }
+
+    function readWidgetTab() {
+      try {
+        const saved = window.localStorage.getItem(WIDGET_TAB_KEY);
+        return saved === 'openai' || saved === 'deepseek' ? saved : 'deepseek';
+      } catch {
+        return 'deepseek';
+      }
+    }
+
+    function widgetUiSnapshot() {
+      if (widgetUi.open === null) widgetUi.open = readWidgetOpen();
+      if (widgetUi.tab === null) widgetUi.tab = readWidgetTab();
+      return { open: widgetUi.open, tab: widgetUi.tab };
+    }
+
+    function notifyWidgetUi() {
+      for (const listener of Array.from(widgetUi.listeners)) listener();
+    }
+
+    function setWidgetOpen(open) {
+      if (widgetUi.open === open) return;
+      widgetUi.open = open;
+      try {
+        window.localStorage.setItem(WIDGET_OPEN_KEY, open ? '1' : '0');
+      } catch {
+        // не сохранилось — не критично
+      }
+      notifyWidgetUi();
+    }
+
+    function setWidgetTab(tab) {
+      if (tab !== 'openai' && tab !== 'deepseek') return;
+      if (widgetUi.tab === tab) return;
+      widgetUi.tab = tab;
+      try {
+        window.localStorage.setItem(WIDGET_TAB_KEY, tab);
+      } catch {
+        // не сохранилось — не критично
+      }
+      notifyWidgetUi();
+    }
+
+    function useWidgetUi() {
+      const [snapshot, setSnapshot] = useState(widgetUiSnapshot);
+      useEffect(() => {
+        const listener = () => {
+          const next = widgetUiSnapshot();
+          setSnapshot((previous) =>
+            previous.open === next.open && previous.tab === next.tab ? previous : next,
+          );
+        };
+        widgetUi.listeners.add(listener);
+        listener();
+        return () => {
+          widgetUi.listeners.delete(listener);
+        };
+      }, []);
+      return snapshot;
     }
 
     function useNow(interval = 1000) {
@@ -848,38 +924,9 @@ window.__ModuleLoader__.load({
       const catalogState = useCatalog();
       const settings = useSettings();
       const now = useNow(1000);
-      const [open, setOpen] = useState(() => {
-        try {
-          return window.localStorage.getItem('dsh-token-usage-dekport.open') === '1';
-        } catch {
-          return false;
-        }
-      });
-      const [tab, setTab] = useState(() => {
-        try {
-          const saved = window.localStorage.getItem('dsh-token-usage-dekport.tab');
-          return saved === 'openai' || saved === 'deepseek' ? saved : 'deepseek';
-        } catch {
-          return 'deepseek';
-        }
-      });
+      const { open, tab } = useWidgetUi();
       const [showSettings, setShowSettings] = useState(false);
       const rootRef = useRef(null);
-
-      useEffect(() => {
-        try {
-          window.localStorage.setItem('dsh-token-usage-dekport.open', open ? '1' : '0');
-        } catch {
-          // не сохранилось — не критично
-        }
-      }, [open]);
-      useEffect(() => {
-        try {
-          window.localStorage.setItem('dsh-token-usage-dekport.tab', tab);
-        } catch {
-          // не сохранилось — не критично
-        }
-      }, [tab]);
 
       const catalog = catalogState.data;
       const models = catalog?.pricing?.models ?? [];
@@ -943,7 +990,7 @@ window.__ModuleLoader__.load({
           'data-mode': pillMode,
           title: t('openWidget'),
           'aria-expanded': open,
-          onClick: () => setOpen((value) => !value),
+          onClick: () => setWidgetOpen(!open),
         },
         h('span', { className: 'tud-dot', 'aria-hidden': true }),
         h(ClockGlyph, { size: 15 }),
@@ -967,7 +1014,7 @@ window.__ModuleLoader__.load({
                     className: 'tud-tab',
                     'aria-selected': provider.id === effectiveTab,
                     'data-active': provider.id === effectiveTab ? '1' : '0',
-                    onClick: () => setTab(provider.id),
+                    onClick: () => setWidgetTab(provider.id),
                   },
                   provider.title,
                 ),
@@ -1216,7 +1263,7 @@ window.__ModuleLoader__.load({
               ),
               h(
                 'button',
-                { type: 'button', className: 'tud-x', title: t('collapse'), onClick: () => setOpen(false) },
+                { type: 'button', className: 'tud-x', title: t('collapse'), onClick: () => setWidgetOpen(false) },
                 '×',
               ),
             ),
@@ -1266,6 +1313,48 @@ window.__ModuleLoader__.load({
         : null;
 
       return h('div', { className: 'tud-root', ref: rootRef }, panel, pill);
+    }
+
+    /*
+     * Мобильный индикатор: одна точка в шапке диалога. Цвет — режим тарифа
+     * выбранной вкладки; нажатие открывает тот же виджет, что и пилюля.
+     * Видимость переключается через CSS: на десктопе точка display:none,
+     * на мобильном скрыта пилюля (см. медиа-запрос ниже).
+     */
+    function HeaderIndicator({ services }) {
+      const t = useTranslate(services);
+      const catalogState = useCatalog();
+      const { open, tab } = useWidgetUi();
+      const now = useNow(5000);
+      const catalog = catalogState.data;
+      const models = catalog?.pricing?.models ?? [];
+      const providerList = catalog?.pricing?.providers ?? [];
+      const providersWithModels = providerList.filter((provider) =>
+        models.some((model) => model.provider === provider.id),
+      );
+      const effectiveTab = providersWithModels.some((provider) => provider.id === tab)
+        ? tab
+        : providersWithModels[0]?.id ?? tab;
+      const isOpenAiTab = effectiveTab === 'openai';
+      const isPeakNow = Boolean(peakAt(catalog?.peakRanges ?? [], now));
+      const mode = !catalog ? 'loading' : isOpenAiTab ? 'standard' : isPeakNow ? 'peak' : 'offPeak';
+      const modeLabel = !catalog ? '…' : isOpenAiTab ? t('standard') : isPeakNow ? t('peak') : t('offPeak');
+      const label = `${t('title')} · ${modeLabel}`;
+
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: 'tud-header-dot',
+          'data-mode': mode,
+          'data-active': open ? '1' : '0',
+          'aria-label': label,
+          'aria-expanded': open,
+          title: label,
+          onClick: () => setWidgetOpen(!open),
+        },
+        h('span', { className: 'tud-header-dot-core', 'aria-hidden': true }),
+      );
     }
 
     /* ------------------------------------------------------------------ */
@@ -1491,6 +1580,17 @@ window.__ModuleLoader__.load({
 .tud-pill[data-mode="loading"] .tud-dot{background:var(--dsw-alias-label-tertiary)}
 .tud-pill[data-mode="peak"] .tud-dot{background:var(--dsw-alias-state-warn-primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--dsw-alias-state-warn-primary) 22%,transparent)}
 .tud-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.tud-header-dot{display:none;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer;flex:none;-webkit-tap-highlight-color:transparent}
+.tud-header-dot-core{display:block;width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 transparent;transition:box-shadow .15s ease,transform .15s ease,background .15s ease}
+.tud-header-dot[data-mode="peak"]{color:var(--dsw-alias-state-warn-primary)}
+.tud-header-dot[data-mode="offPeak"]{color:var(--dsw-alias-state-success-primary)}
+.tud-header-dot[data-mode="standard"]{color:var(--dsw-alias-state-success-primary)}
+.tud-header-dot[data-mode="loading"]{color:var(--dsw-alias-label-tertiary)}
+.tud-header-dot:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.tud-header-dot:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+.tud-header-dot:active .tud-header-dot-core{transform:scale(.9)}
+.tud-header-dot[data-active="1"]{background:color-mix(in srgb,currentColor 14%,transparent)}
+.tud-header-dot[data-active="1"] .tud-header-dot-core{transform:scale(1.15);box-shadow:0 0 0 5px color-mix(in srgb,currentColor 30%,transparent)}
 .tud-panel{width:380px;max-width:calc(100vw - 32px);border-radius:18px;border:1px solid var(--dsw-alias-border-l2);padding:14px 14px 12px;background:radial-gradient(420px 160px at 0% 0%,color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,transparent),transparent 70%),radial-gradient(420px 180px at 100% 0%,color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent),transparent 70%),color-mix(in srgb,var(--dsw-alias-bg-layer-1) 94%,transparent);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 24px 64px color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.4}
 .tud-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
 .tud-head-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
@@ -1570,7 +1670,7 @@ window.__ModuleLoader__.load({
 .tud-receipt-cost{font-family:var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:10.5px;color:var(--dsw-alias-label-primary)}
 .tud-receipt-sub{font-size:10px;color:var(--dsw-alias-label-tertiary)}
 .tud-chatcard .tud-notice{margin:4px 0 0}
-@media (max-width:640px){.tud-root{right:10px;bottom:70px}.tud-panel{width:min(360px,calc(100vw - 20px))}}
+@media (max-width:768px),(max-height:520px),(pointer:coarse){.tud-header-dot{display:inline-flex}.tud-pill{display:none}.tud-root{right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px))}.tud-panel{box-sizing:border-box;width:min(380px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}
 `;
 
     /* ------------------------------------------------------------------ */
@@ -1579,7 +1679,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots'],
-      __components: { Widget: TokenWidget, Composer: ComposerEntry, TurnTail: TurnTailEntry, Schedule: ScheduleChip },
+      __components: { Widget: TokenWidget, Composer: ComposerEntry, TurnTail: TurnTailEntry, Schedule: ScheduleChip, Indicator: HeaderIndicator },
       apply(ctx) {
         const services = {
           get locale() {
@@ -1627,6 +1727,12 @@ window.__ModuleLoader__.load({
           ctx.slots.register(
             { name: 'conversation.input.right', id: 'token-usage-dekport:schedule', order: 20 },
             (props) => h(ScheduleChip, { services, slotProps: props }),
+          ),
+        );
+        ctx.slots.inject('conversation.session.header.utilities', () =>
+          ctx.slots.register(
+            { name: 'conversation.session.header.utilities', id: 'token-usage-dekport:indicator', order: 5, label: 'Token Usage Dekport' },
+            (props) => h(HeaderIndicator, { services }),
           ),
         );
       },
